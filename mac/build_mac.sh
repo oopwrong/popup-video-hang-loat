@@ -14,8 +14,9 @@ if [ ! -x mac/bin/ffmpeg ]; then
   FF="$(python3 -c 'import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())')"
   cp "$FF" mac/bin/ffmpeg && chmod +x mac/bin/ffmpeg
 fi
-ADD=(--add-binary "mac/bin/ffmpeg:.")
-[ -x mac/bin/ffprobe ] && ADD+=(--add-binary "mac/bin/ffprobe:.")   # không bắt buộc, thiếu thì app dùng ffmpeg
+ROOT="$(pwd)"                          # dùng đường dẫn tuyệt đối vì PyInstaller tính tương đối theo thư mục --specpath
+ADD=(--add-binary "$ROOT/mac/bin/ffmpeg:.")
+[ -x mac/bin/ffprobe ] && ADD+=(--add-binary "$ROOT/mac/bin/ffprobe:.")   # không bắt buộc, thiếu thì app dùng ffmpeg
 
 rm -rf mac/build mac/dist
 python3 -m PyInstaller --noconfirm --clean --windowed --name PopupVideo \
