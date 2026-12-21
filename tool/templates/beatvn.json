@@ -1,0 +1,95 @@
+{
+  "panel": {
+    "type": "folder_card",
+    "x0": 103,
+    "x1": 977,
+    "y_tab": 1046,
+    "y_card": 1123,
+    "y_end": 1526,
+    "stops": [
+      [
+        150,
+        20,
+        140
+      ],
+      [
+        225,
+        20,
+        60
+      ],
+      [
+        235,
+        85,
+        40
+      ]
+    ],
+    "radius": 33,
+    "tab_ratio": 0.46,
+    "tab_color": [
+      200,
+      40,
+      90
+    ],
+    "bottom_strip": true
+  },
+  "logos": [
+    {
+      "file": "assets/beatvn_logo.png",
+      "x": 150,
+      "y": 1050,
+      "width": 330
+    },
+    {
+      "file": "assets/beatvn_badge.png",
+      "x": 690,
+      "y": 1062,
+      "width": 260
+    }
+  ],
+  "date_tag": {
+    "enabled": false
+  },
+  "source": {
+    "enabled": false
+  },
+  "title": {
+    "font": {
+      "file": "bahnschrift.ttf",
+      "variation": "Bold Condensed"
+    },
+    "x": 184,
+    "y": 1175,
+    "w": 712,
+    "h": 240,
+    "max_size": 66,
+    "min_size": 34,
+    "color": [
+      255,
+      255,
+      255
+    ],
+    "line_height": 1.12,
+    "uppercase": true
+  },
+  "description": {
+    "font": {
+      "file": "bahnschrift.ttf",
+      "variation": "SemiLight Condensed"
+    },
+    "x": 184,
+    "y": 0,
+    "w": 712,
+    "h": 120,
+    "max_size": 34,
+    "min_size": 24,
+    "color": [
+      255,
+      255,
+      255
+    ],
+    "line_height": 1.12,
+    "uppercase": false,
+    "gap": 14,
+    "follow_title": true
+  }
+}

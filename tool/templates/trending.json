@@ -1,0 +1,91 @@
+{
+  "panel": {
+    "type": "gradient_bottom",
+    "start_y": 864,
+    "color_top": [
+      10,
+      130,
+      90
+    ],
+    "color_bottom": [
+      6,
+      110,
+      80
+    ],
+    "alpha_max": 235
+  },
+  "pattern": {
+    "file": "assets/trending_pattern.png",
+    "opacity": 1.0
+  },
+  "logos": [
+    {
+      "file": "assets/trending_logo.png",
+      "x": 76,
+      "y": 960,
+      "width": 420
+    }
+  ],
+  "date_tag": {
+    "enabled": true,
+    "prefix": "NGÀY ĐĂNG: ",
+    "x": 86,
+    "y": 1228,
+    "size": 38,
+    "font": {
+      "file": "bahnschrift.ttf",
+      "variation": "Bold Condensed"
+    }
+  },
+  "source": {
+    "enabled": true,
+    "prefix": "NGUỒN: ",
+    "x": 108,
+    "y": 300,
+    "size": 39,
+    "font": {
+      "file": "bahnschrift.ttf",
+      "variation": "Bold Condensed"
+    }
+  },
+  "title": {
+    "font": {
+      "file": "bahnschrift.ttf",
+      "variation": "Bold Condensed"
+    },
+    "x": 113,
+    "y": 1322,
+    "w": 860,
+    "h": 280,
+    "max_size": 112,
+    "min_size": 50,
+    "color": [
+      255,
+      255,
+      255
+    ],
+    "line_height": 1.12,
+    "uppercase": true
+  },
+  "description": {
+    "font": {
+      "file": "bahnschrift.ttf",
+      "variation": "SemiLight Condensed"
+    },
+    "x": 113,
+    "y": 0,
+    "w": 860,
+    "h": 170,
+    "max_size": 52,
+    "min_size": 32,
+    "color": [
+      235,
+      255,
+      245
+    ],
+    "line_height": 1.12,
+    "uppercase": false,
+    "gap": 26,
+    "follow_title": true
+  }
+}

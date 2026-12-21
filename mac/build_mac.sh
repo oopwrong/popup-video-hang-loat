@@ -1,0 +1,35 @@
+#!/bin/bash
+# Build bản cài đặt macOS (.dmg).  CHẠY TRÊN MÁY MAC:   bash mac/build_mac.sh
+# Cần: Python 3 có Tk (bản từ python.org, hoặc "brew install python-tk") và kết nối mạng.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+ARCH="$(uname -m)"                     # arm64 (M1/M2/M3...) hoặc x86_64 (Intel)
+echo "== Build PopupVideo cho Mac ($ARCH) =="
+
+python3 -m pip install --upgrade pip pyinstaller pillow openpyxl imageio-ffmpeg
+
+# ffmpeg đi kèm app (để máy khác không phải cài). Ưu tiên file bạn tự đặt vào mac/bin/
+mkdir -p mac/bin
+if [ ! -x mac/bin/ffmpeg ]; then
+  FF="$(python3 -c 'import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())')"
+  cp "$FF" mac/bin/ffmpeg && chmod +x mac/bin/ffmpeg
+fi
+ADD=(--add-binary "mac/bin/ffmpeg:.")
+[ -x mac/bin/ffprobe ] && ADD+=(--add-binary "mac/bin/ffprobe:.")   # không bắt buộc, thiếu thì app dùng ffmpeg
+
+rm -rf mac/build mac/dist
+python3 -m PyInstaller --noconfirm --clean --windowed --name PopupVideo \
+  --distpath mac/dist --workpath mac/build --specpath mac \
+  --paths tool --hidden-import PIL.ImageTk --hidden-import openpyxl "${ADD[@]}" tool/app.py
+
+# Ký "ad-hoc" để macOS cho mở (chưa có chữ ký Apple Developer)
+codesign --force --deep --sign - mac/dist/PopupVideo.app
+
+# Đóng gói .dmg có sẵn lối tắt Applications để kéo thả
+STAGE="mac/dist/dmg"; rm -rf "$STAGE"; mkdir -p "$STAGE" installer
+cp -R mac/dist/PopupVideo.app "$STAGE/"
+ln -s /Applications "$STAGE/Applications"
+OUT="installer/PopupVideo_mac_${ARCH}.dmg"
+rm -f "$OUT"
+hdiutil create -volname "Popup Video" -srcfolder "$STAGE" -ov -format UDZO "$OUT"
+echo "== Xong: $OUT =="

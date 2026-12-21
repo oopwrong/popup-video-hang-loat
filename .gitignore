@@ -1,0 +1,26 @@
+# Video và kết quả của bạn (KHÔNG đưa lên GitHub)
+*.mp4
+*.mov
+*.mkv
+*.avi
+*.webm
+*.m4v
+output/
+out_*/
+exe_build/
+installer/
+mac/bin/
+mac/build/
+mac/dist/
+
+# Dữ liệu cá nhân của app
+project.json
+tool/project.json
+tool/fonts/
+tool/assets/
+danh_sach*.xlsx
+*.xlsx
+
+# Python
+__pycache__/
+*.pyc
