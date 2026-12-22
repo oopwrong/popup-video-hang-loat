@@ -59,7 +59,10 @@ class App(tk.Tk):
     def __init__(self):
         super().__init__()
         self.title("Popup Video Hàng Loạt")
-        self.geometry(f"{min(1560, int(self.winfo_screenwidth() * 0.96))}x{min(880, int(self.winfo_screenheight() * 0.90))}+10+10")
+        sw, sh = self.winfo_screenwidth(), self.winfo_screenheight()
+        w, h = min(1500, int(sw * 0.96)), min(900, int(sh * 0.88))
+        self.geometry(f"{w}x{h}+{max(0, (sw - w) // 2)}+{20 if E.IS_MAC else 10}")
+        self.minsize(min(1180, sw), min(620, sh))
         self.rows = []
         self.popups = {s: [] for s in E.SEGS}                      # kho popup riêng cho Đầu / Giữa / Cuối
         self.lists = {s: {k: "" for k in E.KINDS} for s in E.SEGS}  # danh sách chữ riêng từng phần
@@ -81,6 +84,7 @@ class App(tk.Tk):
         self.refresh_popup_list()
         self.protocol("WM_DELETE_WINDOW", self._on_close)
         self.after(100, self._poll)
+        self.after(120, self._init_sashes)
         self.after(300, self.schedule_preview)
 
     # ------------------------------------------------------------ lưu / nạp
@@ -153,11 +157,14 @@ class App(tk.Tk):
 
     # ------------------------------------------------------------ UI
     def _build_ui(self):
-        main = ttk.PanedWindow(self, orient="horizontal")
+        # 3 cột: kéo thanh xám giữa các cột để đổi độ rộng (tk.PanedWindow có tay nắm to, dễ kéo trên Mac)
+        main = tk.PanedWindow(self, orient="horizontal", sashwidth=10, sashrelief="raised", sashcursor="sb_h_double_arrow",
+                              opaqueresize=True, bd=0, bg="#8a8a8a")
         main.pack(fill="both", expand=True)
+        self.main_pw = main
         # trái: bảng video
         left = ttk.Frame(main)
-        main.add(left, weight=5)
+        main.add(left, minsize=300, stretch="always", width=420)
         bar = ttk.Frame(left)
         bar.pack(fill="x", padx=6, pady=6)
         for text, cmd in (("+ Thêm video", self.add_files), ("+ Thêm thư mục", self.add_folder),
@@ -165,22 +172,25 @@ class App(tk.Tk):
             ttk.Button(bar, text=text, command=cmd).pack(side="left", padx=2)
         self.lbl_count = ttk.Label(bar, text="")
         self.lbl_count.pack(side="right")
+        ttk.Label(left, text="Dòng chữ đỏ = chữ dài hơn khung popup (xem tab 'Dòng chọn')", foreground="#c00000").pack(side="bottom", anchor="w", padx=6)
+        hsb = ttk.Scrollbar(left, orient="horizontal")
+        hsb.pack(side="bottom", fill="x", padx=(6, 0))
         self.tree = ttk.Treeview(left, columns=[c[0] for c in COLS], show="headings", selectmode="extended")
         for k, t, w in COLS:
             self.tree.heading(k, text=t)
-            self.tree.column(k, width=w, anchor="w")
+            self.tree.column(k, width=w, minwidth=40, anchor="w", stretch=False)
         self.tree.tag_configure("bad", foreground="#c00000")
         sb = ttk.Scrollbar(left, orient="vertical", command=self.tree.yview)
-        self.tree.configure(yscrollcommand=sb.set)
-        self.tree.pack(side="left", fill="both", expand=True, padx=(6, 0), pady=(0, 6))
-        sb.pack(side="left", fill="y", pady=(0, 6))
+        self.tree.configure(yscrollcommand=sb.set, xscrollcommand=hsb.set)
+        hsb.configure(command=self.tree.xview)
+        self.tree.pack(side="left", fill="both", expand=True, padx=(6, 0), pady=(0, 2))
+        sb.pack(side="left", fill="y", pady=(0, 2))
         self.tree.bind("<<TreeviewSelect>>", self.on_select)
         self.tree.bind("<Control-a>", lambda e: (self.tree.selection_set(self.tree.get_children()), "break")[1])
-        ttk.Label(left, text="Dòng chữ đỏ = chữ dài hơn khung popup (xem tab 'Dòng chọn')", foreground="#c00000").pack(side="bottom", anchor="w", padx=6)
 
         # giữa: tab
         mid = ttk.Frame(main)
-        main.add(mid, weight=5)
+        main.add(mid, minsize=560, stretch="always", width=600)
         segbar = ttk.LabelFrame(mid, text="Đang chỉnh phần nào của video?")
         segbar.pack(fill="x", padx=4, pady=(6, 0))
         for s in E.SEGS:
@@ -204,7 +214,7 @@ class App(tk.Tk):
 
         # phải: xem trước
         right = ttk.Frame(main)
-        main.add(right, weight=3)
+        main.add(right, minsize=260, stretch="always", width=380)
         ttk.Label(right, text="Xem trước (theo phần đang chỉnh)").pack(pady=(8, 2))
         ttk.Label(right, text="Kéo POPUP / LOGO ngay trên ảnh để dời · kéo góc để đổi cỡ",
                   foreground="#0a5", font=("Segoe UI", 9, "bold")).pack()
@@ -218,6 +228,21 @@ class App(tk.Tk):
         self.photo = None
         self.pv = None
         self._pv_state = None
+
+    def _init_sashes(self):
+        """Chia 3 cột theo tỉ lệ ~ 30% / 42% / 28% (cột giữa đủ rộng cho khung chỉnh video)."""
+        try:
+            self.update_idletasks()
+            W = self.main_pw.winfo_width()
+            if W < 900:
+                return self.after(150, self._init_sashes)
+            x1 = max(300, int(W * 0.30))
+            x2 = max(x1 + 580, int(W * 0.72))
+            x2 = min(x2, W - 270)
+            self.main_pw.sash_place(0, x1, 0)
+            self.main_pw.sash_place(1, x2, 0)
+        except tk.TclError:
+            pass
 
     # ---- tab 1: danh sách chữ
     def _tab_content(self):
