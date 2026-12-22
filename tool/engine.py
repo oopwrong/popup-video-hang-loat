@@ -1,5 +1,5 @@
 """Engine: dựng popup (PNG do người dùng thiết kế + chữ), logo và ghép vào video bằng ffmpeg."""
-import os, subprocess, sys
+import json, os, re, subprocess, sys, tempfile
 from PIL import Image, ImageDraw, ImageFont
 
 IS_WIN, IS_MAC = os.name == "nt", sys.platform == "darwin"
@@ -135,8 +135,21 @@ def layout(zone, text, fixed_size=None):
         size -= 2
 
 
+_fits_cache = {}
+
+
 def fits(zone, text):
-    return layout(zone, text)[3] if text.strip() else True
+    """Chữ có vừa khung không (có nhớ kết quả để bảng hàng trăm video không bị khựng)."""
+    if not text.strip():
+        return True
+    key = (text, zone["box"][2], zone["box"][3], zone["font"], zone.get("variation", ""), zone["max_size"],
+           zone["min_size"], zone.get("line_height", 1.15), bool(zone.get("uppercase")))
+    if key not in _fits_cache:
+        if len(_fits_cache) > 20000:
+            _fits_cache.clear()
+        # vừa ở cỡ nhỏ nhất là đủ; không cần dò từng cỡ từ lớn xuống
+        _fits_cache[key] = layout(zone, text, fixed_size=zone["min_size"])[3] or layout(zone, text)[3]
+    return _fits_cache[key]
 
 
 def max_chars(zone, size):
@@ -264,23 +277,30 @@ def compose_logo(cfg, vw, vh):
 
 
 # ------------------------------------------------------------------ ffmpeg
+class Stopped(Exception):
+    """Người dùng bấm Dừng khi đang xuất."""
+
+
 def _probe_with_ffmpeg(video):
     """Dự phòng khi không có ffprobe (vd bản Mac chỉ đi kèm ffmpeg): đọc thông tin từ 'ffmpeg -i'."""
-    import re
-    err = subprocess.run(["ffmpeg", "-hide_banner", "-i", video], capture_output=True, text=True,
-                         creationflags=NOWIN, errors="ignore").stderr
+    err = subprocess.run(["ffmpeg", "-hide_banner", "-i", video], capture_output=True, stdin=subprocess.DEVNULL,
+                         creationflags=NOWIN).stderr.decode("utf-8", "ignore")
     dur = re.search(r"Duration:\s*(\d+):(\d+):([\d.]+)", err)
     size = re.search(r"Video:.*?,\s*(\d{2,5})x(\d{2,5})", err)
     if not dur or not size:
         raise RuntimeError("Không đọc được thông tin video")
-    rot = re.search(r"rotate\s*:\s*(-?\d+)", err)
-    w, h = int(size.group(1)), int(size.group(2))
-    if rot and abs(int(rot.group(1))) % 180 == 90:
-        w, h = h, w
+    rot = re.search(r"rotation of\s*(-?[\d.]+)", err) or re.search(r"rotate\s*:\s*(-?[\d.]+)", err)
+    w, h = _rotated(int(size.group(1)), int(size.group(2)), rot.group(1) if rot else 0)
     return w, h, int(dur.group(1)) * 3600 + int(dur.group(2)) * 60 + float(dur.group(3))
 
 
+def _rotated(w, h, deg):
+    """Video điện thoại thường lưu ngang + cờ xoay 90 độ; ffmpeg tự xoay khi xuất nên phải đổi rộng/cao."""
+    return (h, w) if round(abs(float(deg or 0))) % 180 == 90 else (w, h)
+
+
 def probe(video):
+    """(rộng, cao, giây) của khung hình ĐÃ XOAY đúng chiều."""
     try:
         return _probe_ffprobe(video)
     except FileNotFoundError:
@@ -289,10 +309,14 @@ def probe(video):
 
 def _probe_ffprobe(video):
     out = subprocess.check_output(
-        ["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height:format=duration",
-         "-of", "csv=p=0", video], text=True, creationflags=NOWIN).split()
-    w, h = out[0].split(",")[:2]
-    return int(w), int(h), float(out[-1].split(",")[-1])
+        ["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_streams", "-show_format", "-of", "json", video],
+        stdin=subprocess.DEVNULL, creationflags=NOWIN)
+    info = json.loads(out.decode("utf-8", "ignore"))
+    st = info["streams"][0]
+    rot = next((d["rotation"] for d in st.get("side_data_list", []) if "rotation" in d),
+               st.get("tags", {}).get("rotate", 0))
+    w, h = _rotated(int(st["width"]), int(st["height"]), rot)
+    return w, h, float(info["format"]["duration"])
 
 
 def seg_window(cfg, seg, dur):
@@ -313,8 +337,9 @@ def frame_time(cfg, seg, dur):
     return round((s + e) / 2, 2)
 
 
-def render(video, out, layers, logo_png, dur, fade, gpu):
-    """layers: [(png, start, end)]  logo_png: ảnh phủ cả video hoặc None."""
+def render(video, out, layers, logo_png, dur, fade, gpu, stop=None):
+    """layers: [(png, start, end)]  logo_png: ảnh phủ cả video hoặc None.  stop(): trả True thì ngắt ngay.
+    Ghi ra file tạm, xong hẳn mới đổi tên -> không bao giờ để lại file .mp4 dở dang."""
     cmd = ["ffmpeg", "-y", "-v", "error", "-i", video]
     for png, _, _ in layers:
         cmd += ["-loop", "1", "-t", f"{dur:.3f}", "-i", png]
@@ -330,19 +355,46 @@ def render(video, out, layers, logo_png, dur, fade, gpu):
     if logo_png:
         parts.append(f"[{cur}][{len(layers) + 1}:v]overlay=0:0[olg]")
         cur = "olg"
-    if not parts:
-        cur_map = ["-map", "0:v"]
-    else:
-        cmd += ["-filter_complex", ";".join(parts)]
-        cur_map = ["-map", f"[{cur}]"]
+    parts.append(f"[{cur}]crop=trunc(iw/2)*2:trunc(ih/2)*2[vout]")          # H.264 cần kích thước chẵn
+    cmd += ["-filter_complex", ";".join(parts)]
+    cur_map = ["-map", "[vout]"]
     if gpu and IS_MAC:
         enc = ["-c:v", "h264_videotoolbox", "-b:v", "12M"]               # GPU của Mac
     elif gpu:
         enc = ["-c:v", "h264_nvenc", "-preset", "p5", "-cq", "21", "-b:v", "0"]   # NVIDIA
     else:
         enc = ["-c:v", "libx264", "-preset", "fast", "-crf", "20"]
-    cmd += cur_map + ["-map", "0:a?", *enc, "-pix_fmt", "yuv420p", "-c:a", "copy", "-movflags", "+faststart", out]
-    subprocess.run(cmd, check=True, capture_output=True, creationflags=NOWIN)
+    cmd += cur_map + ["-map", "0:a?", *enc, "-pix_fmt", "yuv420p", "-c:a", "copy", "-movflags", "+faststart", "-f", "mp4"]
+    part = out + ".dangxuat"
+    try:
+        _run_ffmpeg(cmd + [part], stop)
+        os.replace(part, out)
+    finally:
+        if os.path.isfile(part):
+            try:
+                os.remove(part)
+            except OSError:
+                pass
+
+
+def _run_ffmpeg(cmd, stop):
+    with tempfile.TemporaryFile() as err:
+        p = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=err, creationflags=NOWIN)
+        try:
+            while True:
+                try:
+                    p.wait(0.2)
+                    break
+                except subprocess.TimeoutExpired:
+                    if stop and stop():
+                        raise Stopped()
+        finally:
+            if p.poll() is None:
+                p.kill()
+                p.wait()
+        if p.returncode:
+            err.seek(0)
+            raise subprocess.CalledProcessError(p.returncode, cmd, stderr=err.read())
 
 
 def frame_at(video, t):

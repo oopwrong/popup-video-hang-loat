@@ -23,6 +23,11 @@ python3 -m PyInstaller --noconfirm --clean --windowed --name PopupVideo \
   --distpath mac/dist --workpath mac/build --specpath mac \
   --paths tool --hidden-import PIL.ImageTk --hidden-import openpyxl "${ADD[@]}" tool/app.py
 
+# Luôn dùng giao diện sáng (chữ của app khó đọc trên nền tối)
+PL="mac/dist/PopupVideo.app/Contents/Info.plist"
+/usr/libexec/PlistBuddy -c "Add :NSRequiresAquaSystemAppearance bool true" "$PL" || \
+  /usr/libexec/PlistBuddy -c "Set :NSRequiresAquaSystemAppearance true" "$PL"
+
 # Ký "ad-hoc" để macOS cho mở (chưa có chữ ký Apple Developer)
 codesign --force --deep --sign - mac/dist/PopupVideo.app
 
@@ -32,5 +37,9 @@ cp -R mac/dist/PopupVideo.app "$STAGE/"
 ln -s /Applications "$STAGE/Applications"
 OUT="installer/PopupVideo_mac_${ARCH}.dmg"
 rm -f "$OUT"
-hdiutil create -volname "Popup Video" -srcfolder "$STAGE" -ov -format UDZO "$OUT"
+for n in 1 2 3 4; do
+  hdiutil create -volname "Popup Video" -srcfolder "$STAGE" -ov -format UDZO "$OUT" && break
+  [ "$n" = 4 ] && exit 1
+  sleep 5
+done
 echo "== Xong: $OUT =="

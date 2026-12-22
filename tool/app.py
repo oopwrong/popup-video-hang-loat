@@ -1,10 +1,10 @@
 """Popup Video Hàng Loạt - app giao diện (bản 2).
 Mở bằng: Mo_App.bat  (hoặc: python tool\\app.py)
 """
-import copy, io, json, os, queue, random, shutil, subprocess, sys, tempfile, threading
+import copy, hashlib, io, json, os, queue, random, shutil, subprocess, sys, tempfile, threading, time
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox, colorchooser
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from PIL import Image, ImageTk
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -14,9 +14,9 @@ STATE = os.path.join(E.DATA_DIR, "project.json")
 VIDEO_EXT = (".mp4", ".mov", ".mkv", ".avi", ".webm", ".m4v")
 DEFAULT_OUT = (os.path.join(os.path.expanduser("~"), "Documents", "PopupVideo", "output")
                if getattr(sys, "frozen", False) else os.path.join(os.path.dirname(E.BASE), "output"))
-COLS = [("video", "Video", 220), ("popup", "Popup", 110), ("title", "Tiêu đề (đầu)", 240),
-        ("desc", "Mô tả (đầu)", 160), ("mid", "Giữa", 45), ("end", "Cuối", 45), ("status", "Trạng thái", 110)]
-EDITOR_W = 540
+COLS = [("video", "Video", 180), ("status", "Trạng thái", 110), ("popup", "Popup", 110), ("title", "Tiêu đề (đầu)", 240),
+        ("desc", "Mô tả (đầu)", 160), ("mid", "Giữa", 45), ("end", "Cuối", 45)]
+SIDE_W = 285                                                     # cột điều khiển bên phải khung chỉnh popup
 POS_OPTS = ["Sát đáy", "Giữa khung", "Sát đỉnh", "Tự do"]
 CORNER_OPTS = ["Trên phải", "Trên trái", "Dưới phải", "Dưới trái", "Tự do"]
 
@@ -39,20 +39,156 @@ class Deck:
         return self.q.pop()
 
 
+def write_json(path, text):
+    """Ghi file tạm rồi đổi tên, để mất điện giữa chừng cũng không hỏng file cũ."""
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as fh:
+        fh.write(text)
+    os.replace(tmp, path)
+
+
+class Exported:
+    """Sổ ghi video đã xuất (nằm trong thư mục xuất): file nào, từ video nào, với cài đặt nào."""
+    FILE = "_popup_da_xuat.json"
+
+    def __init__(self, out_dir):
+        self.dir, self.path = out_dir, os.path.join(out_dir, self.FILE)
+        self.lock = threading.Lock()
+        try:
+            with open(self.path, encoding="utf-8") as fh:
+                d = json.load(fh)
+            self.d = {k: v for k, v in d.items() if isinstance(v, dict)} if isinstance(d, dict) else {}
+        except (OSError, ValueError):
+            self.d = {}
+
+    @staticmethod
+    def keys(videos):
+        """Khoá của từng dòng: đường dẫn video, dòng trùng video thì thêm số thứ tự."""
+        seen, out = {}, []
+        for v in videos:
+            k = os.path.normcase(os.path.abspath(v))
+            seen[k] = seen.get(k, 0) + 1
+            out.append(k if seen[k] == 1 else f"{k}#{seen[k]}")
+        return out
+
+    def plan(self, videos, idx):
+        """Chọn tên file xuất cho từng dòng. Không bao giờ đè lên file của video khác hay file không do app xuất."""
+        keys = self.keys(videos)
+        mine = {v.get("src"): k for k, v in self.d.items()}
+        names = {i: mine[keys[i]] for i in idx if keys[i] in mine}
+        used = {n.lower() for n in names.values()}
+        for i in idx:
+            if i in names:
+                continue
+            stem, n = os.path.splitext(os.path.basename(videos[i]))[0], 1
+            while True:
+                name = stem + (f"_{n}" if n > 1 else "") + ".mp4"
+                if name.lower() not in used and not os.path.exists(os.path.join(self.dir, name)):
+                    break
+                n += 1
+            names[i] = name
+            used.add(name.lower())
+        return names, keys
+
+    def is_done(self, name, sig):
+        return self.d.get(name, {}).get("sig") == sig and os.path.isfile(os.path.join(self.dir, name))
+
+    def add(self, name, src, sig):
+        with self.lock:
+            self.d[name] = {"src": src, "sig": sig}
+            write_json(self.path, json.dumps(self.d, ensure_ascii=False, indent=0))
+
+
+def file_id(path):
+    try:
+        st = os.stat(path)
+        return [path, st.st_size, int(st.st_mtime)]
+    except OSError:
+        return [path]
+
+
+def job_sig(row, segs, pmap, cfg):
+    """Dấu vân tay của 1 lần xuất: đổi chữ, popup, logo, cài đặt hay file nguồn thì dấu này đổi theo."""
+    d = {"video": file_id(row["video"]), "logo": file_id(cfg["logo_file"]) if cfg["logo_file"] else "",
+         "cfg": {k: v for k, v in cfg.items() if k not in ("out", "workers", "gpu", "skip")}, "segs": {}}
+    for s in segs:
+        p = pmap[s].get(row["segs"][s]["popup"])
+        d["segs"][s] = [row["segs"][s], {k: v for k, v in p.items() if k != "on"} if p else None,
+                        [file_id(p["file"])] + [file_id(l["file"]) for l in p.get("logos", [])] if p else None]
+    return hashlib.sha1(json.dumps(d, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
+
+
 class VScroll(ttk.Frame):
-    def __init__(self, parent):
+    def __init__(self, parent, width=None):
         super().__init__(parent)
-        self.cv = tk.Canvas(self, highlightthickness=0)
+        self.cv = tk.Canvas(self, highlightthickness=0, **({"width": width} if width else {}))
         sb = ttk.Scrollbar(self, orient="vertical", command=self.cv.yview)
         self.inner = ttk.Frame(self.cv)
         self.inner.bind("<Configure>", lambda e: self.cv.configure(scrollregion=self.cv.bbox("all")))
         self.win = self.cv.create_window((0, 0), window=self.inner, anchor="nw")
         self.cv.bind("<Configure>", lambda e: self.cv.itemconfigure(self.win, width=e.width))
         self.cv.configure(yscrollcommand=sb.set)
-        self.cv.pack(side="left", fill="both", expand=True)
         sb.pack(side="right", fill="y")
-        self.cv.bind("<Enter>", lambda e: self.cv.bind_all("<MouseWheel>", lambda ev: self.cv.yview_scroll(int(-ev.delta if E.IS_MAC else -ev.delta / 120), "units")))
-        self.cv.bind("<Leave>", lambda e: self.cv.unbind_all("<MouseWheel>"))
+        self.cv.pack(side="left", fill="both", expand=True)
+
+    @staticmethod
+    def on_wheel(e):
+        """Lăn chuột ở bất kỳ đâu trong vùng cuộn đều cuộn được (gắn 1 lần cho cả app)."""
+        w = e.widget
+        if not isinstance(w, tk.Misc):
+            return
+        if isinstance(w, (tk.Text, tk.Listbox, ttk.Treeview)) and w.yview() != (0.0, 1.0):
+            return                                                 # ô này tự cuộn nội dung của nó
+        while w is not None and not isinstance(w, VScroll):
+            w = w.master
+        if w is not None and w.cv.yview() != (0.0, 1.0):
+            w.cv.yview_scroll(int(-e.delta if E.IS_MAC else -e.delta / 120), "units")
+
+
+class Primary(tk.Label):
+    """Nút chính có màu (nút thường của Windows/Mac không cho đổi màu)."""
+    BG, HOVER, OFF = "#0a8f4f", "#0b7a45", "#a9b8b0"
+
+    def __init__(self, parent, text, command):
+        super().__init__(parent, text=text, bg=self.BG, fg="white", font=("Segoe UI", 10, "bold"), padx=14, pady=5,
+                         cursor="hand2", takefocus=1, highlightthickness=1)
+        self.command, self.off = command, False
+        self.bind("<ButtonRelease-1>", lambda e: self.invoke() if 0 <= e.x < self.winfo_width() and 0 <= e.y < self.winfo_height() else None)
+        self.bind("<Return>", lambda e: self.invoke())
+        self.bind("<space>", lambda e: self.invoke())
+        self.bind("<Enter>", lambda e: self.off or self.configure(bg=self.HOVER))
+        self.bind("<Leave>", lambda e: self.off or self.configure(bg=self.BG))
+
+    def invoke(self):
+        if not self.off:
+            self.command()
+
+    def state(self, spec):
+        self.off = "disabled" in spec
+        self.configure(bg=self.OFF if self.off else self.BG, cursor="arrow" if self.off else "hand2")
+
+
+def note(parent, text="", color="#666", **kw):
+    """Dòng chữ tự xuống hàng theo độ rộng thật, không bị cắt. Nhớ pack(fill="x") hoặc grid(sticky="we")."""
+    lb = ttk.Label(parent, text=text, foreground=color, **kw)
+    lb.bind("<Configure>", lambda e: lb.configure(wraplength=max(60, e.width - 4)))
+    return lb
+
+
+def image_size(path):
+    """(rộng, cao) hoặc None + báo lỗi nếu file không phải ảnh dùng được."""
+    try:
+        with Image.open(path) as im:
+            im.load()
+            return im.size
+    except Exception:
+        messagebox.showerror("Không mở được ảnh", f"{os.path.basename(path)} không phải file ảnh hợp lệ hoặc đã hỏng.\nHãy chọn file PNG khác.")
+        return None
+
+
+def fmt_time(s):
+    s = int(s)
+    return f"{s // 3600} giờ {s % 3600 // 60} phút" if s >= 3600 else f"{s // 60} phút {s % 60} giây" if s >= 60 else f"{s} giây"
 
 
 class App(tk.Tk):
@@ -63,6 +199,15 @@ class App(tk.Tk):
         w, h = min(1500, int(sw * 0.96)), min(900, int(sh * 0.88))
         self.geometry(f"{w}x{h}+{max(0, (sw - w) // 2)}+{20 if E.IS_MAC else 10}")
         self.minsize(min(1180, sw), min(620, sh))
+        self.running = False
+        self._saved = None
+        self._flag_job = None
+        if E.IS_MAC:
+            try:                                                   # chữ của app thiết kế cho nền sáng
+                self.tk.call("::tk::unsupported::MacWindowStyle", "appearance", self._w, "aqua")
+            except tk.TclError:
+                pass
+            self.createcommand("::tk::mac::Quit", self._on_close)  # Cmd+Q cũng phải lưu
         self.rows = []
         self.popups = {s: [] for s in E.SEGS}                      # kho popup riêng cho Đầu / Giữa / Cuối
         self.lists = {s: {k: "" for k in E.KINDS} for s in E.SEGS}  # danh sách chữ riêng từng phần
@@ -86,6 +231,7 @@ class App(tk.Tk):
         self.after(100, self._poll)
         self.after(120, self._init_sashes)
         self.after(300, self.schedule_preview)
+        self.after(15000, self._autosave)
 
     # ------------------------------------------------------------ lưu / nạp
     def _load_state(self):
@@ -104,8 +250,13 @@ class App(tk.Tk):
                 self.popups[s] = pp.get(s, [])
                 self.lists[s].update(ls.get(s, {}))
             self.cfg.update(st.get("cfg", {}))
-        except Exception:
-            pass
+        except Exception as e:
+            bak = STATE + ".loi"                                   # giữ lại bản hỏng, không để bị ghi đè mất
+            try:
+                shutil.copyfile(STATE, bak)
+            except OSError:
+                pass
+            messagebox.showwarning("Không đọc được dữ liệu cũ", f"File lưu bị lỗi ({e}).\nĐã giữ một bản ở:\n{bak}")
 
     @staticmethod
     def _fix_row(r):
@@ -122,13 +273,33 @@ class App(tk.Tk):
         return {"video": r["video"], "status": str(r.get("status", "")), "segs": fixed}
 
     def _save_state(self):
+        """Chỉ ghi khi có thay đổi. Trả về lỗi (nếu có) thay vì làm văng app."""
         self._store_lists()
-        with open(STATE, "w", encoding="utf-8") as fh:
-            json.dump({"rows": self.rows, "popups": self.popups, "lists": self.lists, "cfg": self.cfg},
-                      fh, ensure_ascii=False)
+        text = json.dumps({"rows": self.rows, "popups": self.popups, "lists": self.lists, "cfg": self.cfg}, ensure_ascii=False)
+        if text == self._saved:
+            return None
+        try:
+            write_json(STATE, text)
+        except OSError as e:
+            return e
+        self._saved = text
+        return None
+
+    def _autosave(self):
+        self._save_state()
+        self.after(15000, self._autosave)
 
     def _on_close(self):
-        self._save_state()
+        if self.running and not messagebox.askyesno("Đang xuất video", "Đang xuất dở. Thoát sẽ dừng các video đang chạy "
+                                                    "(video đã xong vẫn giữ nguyên).\nVẫn thoát?"):
+            return
+        self.stop_flag = True                                      # ngắt ffmpeg và dọn file tạm trước khi thoát
+        th = getattr(self, "_runner", None)
+        if th:
+            th.join(5)
+        err = self._save_state()
+        if err and not messagebox.askyesno("Không lưu được", f"Không lưu được dữ liệu: {err}\nVẫn thoát?"):
+            return
         self.destroy()
 
     # ------------------------------------------------------------ biến cài đặt gắn vào cfg
@@ -158,6 +329,8 @@ class App(tk.Tk):
     # ------------------------------------------------------------ UI
     def _build_ui(self):
         # 3 cột: kéo thanh xám giữa các cột để đổi độ rộng (tk.PanedWindow có tay nắm to, dễ kéo trên Mac)
+        self.bind_all("<MouseWheel>", VScroll.on_wheel)
+        self.unbind_class("TCombobox", "<MouseWheel>")             # lăn chuột qua ô chọn không được tự đổi giá trị
         main = tk.PanedWindow(self, orient="horizontal", sashwidth=10, sashrelief="raised", sashcursor="sb_h_double_arrow",
                               opaqueresize=True, bd=0, bg="#8a8a8a")
         main.pack(fill="both", expand=True)
@@ -166,31 +339,36 @@ class App(tk.Tk):
         left = ttk.Frame(main)
         main.add(left, minsize=300, stretch="always", width=420)
         bar = ttk.Frame(left)
-        bar.pack(fill="x", padx=6, pady=6)
-        for text, cmd in (("+ Thêm video", self.add_files), ("+ Thêm thư mục", self.add_folder),
-                          ("Xoá dòng chọn", self.delete_rows), ("Xoá hết", self.delete_all)):
-            ttk.Button(bar, text=text, command=cmd).pack(side="left", padx=2)
-        self.lbl_count = ttk.Label(bar, text="")
-        self.lbl_count.pack(side="right")
-        ttk.Label(left, text="Dòng chữ đỏ = chữ dài hơn khung popup (xem tab 'Dòng chọn')", foreground="#c00000").pack(side="bottom", anchor="w", padx=6)
-        hsb = ttk.Scrollbar(left, orient="horizontal")
-        hsb.pack(side="bottom", fill="x", padx=(6, 0))
-        self.tree = ttk.Treeview(left, columns=[c[0] for c in COLS], show="headings", selectmode="extended")
+        bar.pack(fill="x", padx=6, pady=(6, 2))
+        self.lbl_count = ttk.Label(bar, text="", font=("Segoe UI", 9, "bold"))
+        self.lbl_count.pack(side="right", padx=(4, 0))
+        bar2 = ttk.Frame(left)
+        bar2.pack(fill="x", padx=6, pady=(0, 6))
+        for fr, text, cmd in ((bar, "+ Thêm video", self.add_files), (bar, "+ Thêm thư mục", self.add_folder),
+                              (bar2, "Xoá dòng chọn", self.delete_rows), (bar2, "Xoá hết", self.delete_all)):
+            ttk.Button(fr, text=text, command=cmd).pack(side="left", padx=2)
+        note(left, "Dòng chữ đỏ = chữ dài hơn khung popup (xem tab 'Dòng chọn')", "#c00000").pack(side="bottom", fill="x", padx=6)
+        box = ttk.Frame(left)
+        box.pack(fill="both", expand=True, padx=(6, 2))
+        box.rowconfigure(0, weight=1)
+        box.columnconfigure(0, weight=1)
+        self.tree = ttk.Treeview(box, columns=[c[0] for c in COLS], show="headings", selectmode="extended")
         for k, t, w in COLS:
             self.tree.heading(k, text=t)
             self.tree.column(k, width=w, minwidth=40, anchor="w", stretch=False)
         self.tree.tag_configure("bad", foreground="#c00000")
-        sb = ttk.Scrollbar(left, orient="vertical", command=self.tree.yview)
+        sb = ttk.Scrollbar(box, orient="vertical", command=self.tree.yview)
+        hsb = ttk.Scrollbar(box, orient="horizontal", command=self.tree.xview)
         self.tree.configure(yscrollcommand=sb.set, xscrollcommand=hsb.set)
-        hsb.configure(command=self.tree.xview)
-        self.tree.pack(side="left", fill="both", expand=True, padx=(6, 0), pady=(0, 2))
-        sb.pack(side="left", fill="y", pady=(0, 2))
+        self.tree.grid(row=0, column=0, sticky="nsew")
+        sb.grid(row=0, column=1, sticky="ns")
+        hsb.grid(row=1, column=0, sticky="we")
         self.tree.bind("<<TreeviewSelect>>", self.on_select)
         self.tree.bind("<Control-a>", lambda e: (self.tree.selection_set(self.tree.get_children()), "break")[1])
 
         # giữa: tab
         mid = ttk.Frame(main)
-        main.add(mid, minsize=560, stretch="always", width=600)
+        main.add(mid, minsize=570, stretch="always", width=640)
         segbar = ttk.LabelFrame(mid, text="Đang chỉnh phần nào của video?")
         segbar.pack(fill="x", padx=4, pady=(6, 0))
         for s in E.SEGS:
@@ -216,8 +394,8 @@ class App(tk.Tk):
         right = ttk.Frame(main)
         main.add(right, minsize=260, stretch="always", width=380)
         ttk.Label(right, text="Xem trước (theo phần đang chỉnh)").pack(pady=(8, 2))
-        ttk.Label(right, text="Kéo POPUP / LOGO ngay trên ảnh để dời · kéo góc để đổi cỡ",
-                  foreground="#0a5", font=("Segoe UI", 9, "bold")).pack()
+        note(right, "Kéo POPUP / LOGO ngay trên ảnh để dời · kéo góc để đổi cỡ", "#0a5", font=("Segoe UI", 9, "bold"),
+             anchor="center", justify="center").pack(fill="x", padx=6)
         self.canvas = tk.Label(right, bg="#222")
         self.canvas.pack(fill="both", expand=True, padx=6, pady=6)
         self.canvas.bind("<Configure>", lambda e: self.schedule_preview(150))
@@ -230,14 +408,14 @@ class App(tk.Tk):
         self._pv_state = None
 
     def _init_sashes(self):
-        """Chia 3 cột theo tỉ lệ ~ 30% / 42% / 28% (cột giữa đủ rộng cho khung chỉnh video)."""
+        """Chia 3 cột theo tỉ lệ ~ 27% / 47% / 26% (cột giữa đủ rộng cho khung chỉnh video + cột điều khiển)."""
         try:
             self.update_idletasks()
             W = self.main_pw.winfo_width()
             if W < 900:
                 return self.after(150, self._init_sashes)
-            x1 = max(300, int(W * 0.30))
-            x2 = max(x1 + 580, int(W * 0.72))
+            x1 = max(300, int(W * 0.27))
+            x2 = max(x1 + 580, int(W * 0.74))
             x2 = min(x2, W - 270)
             self.main_pw.sash_place(0, x1, 0)
             self.main_pw.sash_place(1, x2, 0)
@@ -247,8 +425,13 @@ class App(tk.Tk):
     # ---- tab 1: danh sách chữ
     def _tab_content(self):
         f = self.tabs["content"]
-        ttk.Label(f, text="Mỗi dòng = 1 nội dung. App bốc NGẦU NHIÊN từng cái cho từng video (xáo bài, hết danh sách mới lặp lại).\n"
-                          "Ngày đăng và Nguồn có thể để trống = không hiện.", wraplength=560, foreground="#555").pack(anchor="w", padx=10, pady=8)
+        note(f, "Mỗi dòng = 1 nội dung. App bốc NGẪU NHIÊN từng cái cho từng video (xáo bài, hết danh sách mới lặp lại). "
+                "Ngày đăng và Nguồn có thể để trống = không hiện.").pack(fill="x", padx=10, pady=8)
+        b = ttk.Frame(f)                                           # nút chính luôn nằm trong tầm mắt, không phải cuộn
+        b.pack(side="bottom", fill="x", padx=10, pady=(4, 8))
+        note(b, "Nút bốc sẽ bốc cho CÁC PHẦN ĐANG ĐƯỢC TÍCH XUẤT (đầu / giữa / cuối tích ở tab 5).").pack(side="bottom", fill="x", pady=(4, 0))
+        Primary(b, "🎲 Bốc ngẫu nhiên cho TẤT CẢ video", lambda: self.assign(False)).pack(side="left", padx=2)
+        ttk.Button(b, text="🎲 Chỉ dòng đã chọn", command=lambda: self.assign(True)).pack(side="left", padx=6)
         self.list_texts, self.list_lbls = {}, {}
         sc = VScroll(f)
         sc.pack(fill="both", expand=True)
@@ -266,12 +449,6 @@ class App(tk.Tk):
             t.bind("<KeyRelease>", lambda e, k=k: self._count_list(k))
             self.list_texts[k], self.list_lbls[k] = t, lbl
             self._count_list(k)
-        b = ttk.Frame(sc.inner)
-        b.pack(fill="x", padx=10, pady=10)
-        ttk.Button(b, text="🎲 Bốc ngẫu nhiên cho TẤT CẢ video", command=lambda: self.assign(False)).pack(side="left", padx=2)
-        ttk.Button(b, text="🎲 Chỉ dòng đã chọn", command=lambda: self.assign(True)).pack(side="left", padx=2)
-        ttk.Label(sc.inner, text="Nút bốc sẽ bốc cho CÁC PHẦN ĐANG ĐƯỢC TÍCH XUẤT (đầu luôn có; giữa/cuối tích ở tab 5).",
-                  foreground="#777", wraplength=540).pack(anchor="w", padx=10)
         self._refresh_list_title()
 
     def _refresh_list_title(self):
@@ -323,8 +500,7 @@ class App(tk.Tk):
     # ---- tab 2: dòng chọn
     def _tab_row(self):
         f = self.tabs["row"]
-        ttk.Label(f, text="Chọn 1 video ở bảng trái, rồi sửa tay nội dung của từng thời điểm (Đầu / Giữa / Cuối).",
-                  foreground="#555", wraplength=560).pack(anchor="w", padx=10, pady=8)
+        note(f, text="Chọn 1 video ở bảng trái, rồi sửa tay nội dung của từng thời điểm (Đầu / Giữa / Cuối).").pack(fill="x", padx=10, pady=8)
         self.rv = {"popup": tk.StringVar(), "date": tk.StringVar(), "source": tk.StringVar()}
         form = ttk.Frame(f)
         form.pack(fill="x", padx=10)
@@ -450,47 +626,66 @@ class App(tk.Tk):
 
     # ---- tab 3: popup
     def _tab_popup(self):
-        _sc = VScroll(self.tabs["popup"])
-        _sc.pack(fill="both", expand=True)
-        f = _sc.inner
-        self.lbl_pop_seg = ttk.Label(f, text="", font=("Segoe UI", 11, "bold"), foreground="#0a5")
-        self.lbl_pop_seg.pack(anchor="w", padx=10, pady=(6, 0))
-        ttk.Label(f, text="Chuẩn popup: PNG nền trong, RỘNG 1080px, cao ≤ 900px (nên ~700-800px). Vẽ logo, màu, hoa văn ngay trong file.",
-                  foreground="#555", wraplength=560).pack(anchor="w", padx=10, pady=(8, 2))
-        bar = ttk.Frame(f)
-        bar.pack(fill="x", padx=8, pady=4)
-        for text, cmd in (("+ Thêm popup (PNG)…", self.add_popup), ("Xoá popup", self.del_popup),
-                          ("Lưu file chuẩn để thiết kế…", self.save_guide)):
-            ttk.Button(bar, text=text, command=cmd).pack(side="left", padx=2)
-        self.pop_list = tk.Listbox(f, height=4, exportselection=False)
-        self.pop_list.pack(fill="x", padx=10)
-        self.pop_list.bind("<<ListboxSelect>>", lambda e: self.select_popup())
-        self.pop_on = tk.BooleanVar(value=True)
-        ttk.Checkbutton(f, text="Dùng popup này khi bốc ngẫu nhiên", variable=self.pop_on, command=self._pop_on_changed).pack(anchor="w", padx=10)
-        zb = ttk.Frame(f)
-        zb.pack(fill="x", padx=10, pady=(6, 0))
-        ttk.Label(zb, text="Bật/chọn khung chữ:").pack(side="left")
-        self.ed_zone = tk.StringVar(value="title")
-        for k in E.KINDS:
-            ttk.Radiobutton(zb, text=E.KIND_NAMES[k], value=k, variable=self.ed_zone, command=self.on_zone_radio).pack(side="left", padx=4)
-        self.ed_canvas = tk.Canvas(f, width=EDITOR_W, height=260, bg="#6f7f8f", highlightthickness=0)
-        self.ed_canvas.pack(padx=10, pady=4)
+        tab = self.tabs["popup"]
+        side = VScroll(tab, width=SIDE_W)                          # phải: điều khiển · trái: khung video tự co vừa màn hình
+        side.pack(side="right", fill="y")
+        lf = ttk.Frame(tab)
+        lf.pack(side="left", fill="both", expand=True)
+        note(lf, "Khung này LÀ KHUNG VIDEO. Bấm để chọn popup, khung chữ, logo · kéo bên trong để DỜI · kéo góc/cạnh để ĐỔI CỠ.",
+             "#0a5").pack(side="bottom", fill="x", padx=(8, 4), pady=(0, 4))
+        self.ed_host = ttk.Frame(lf, width=300, height=400)
+        self.ed_host.pack(fill="both", expand=True, padx=(8, 4), pady=6)
+        self.ed_host.pack_propagate(False)
+        self.ed_canvas = tk.Canvas(self.ed_host, width=300, height=400, bg="#6f7f8f", highlightthickness=0)
+        self.ed_canvas.place(relx=0.5, rely=0, anchor="n")
         self.ed_canvas.bind("<Motion>", self._ed_motion)
         self.ed_canvas.bind("<ButtonPress-1>", self._ed_press)
         self.ed_canvas.bind("<B1-Motion>", self._ed_drag)
         self.ed_canvas.bind("<ButtonRelease-1>", self._ed_release)
-        ttk.Label(f, text="Khung này LÀ KHUNG VIDEO. Bấm vào popup (viền xanh), khung chữ hoặc logo để chọn · kéo bên trong để DỜI · "
-                          "kéo góc/cạnh để ĐỔI CỠ. Ảnh xem trước bên phải cập nhật trực tiếp.",
-                  foreground="#0a5", wraplength=560).pack(anchor="w", padx=10)
-        self.logo_frame = ttk.Frame(f)
-        self.logo_frame.pack(fill="x", padx=10, pady=(6, 0))
+        self._ed_job = None
+        self.ed_host.bind("<Configure>", self._ed_resized)
+
+        f = side.inner
+        self.lbl_pop_seg = note(f, "", "#0a5", font=("Segoe UI", 11, "bold"))
+        self.lbl_pop_seg.pack(fill="x", padx=8, pady=(6, 2))
+        bar = ttk.Frame(f)
+        bar.pack(fill="x", padx=6)
+        ttk.Button(bar, text="+ Thêm popup (PNG)…", command=self.add_popup).pack(side="left", padx=2)
+        ttk.Button(bar, text="Xoá popup", command=self.del_popup).pack(side="left", padx=2)
+        self.pop_list = tk.Listbox(f, height=4, exportselection=False)
+        self.pop_list.pack(fill="x", padx=8, pady=4)
+        self.pop_list.bind("<<ListboxSelect>>", lambda e: self.select_popup())
+        self.pop_on = tk.BooleanVar(value=True)
+        ttk.Checkbutton(f, text="Dùng popup này khi bốc ngẫu nhiên", variable=self.pop_on, command=self._pop_on_changed).pack(anchor="w", padx=8)
+        ttk.Button(f, text="Lưu file chuẩn để thiết kế…", command=self.save_guide).pack(anchor="w", padx=8, pady=(4, 0))
+        note(f, "Chuẩn: PNG nền trong, rộng 1080px, cao 700-900px.").pack(fill="x", padx=8, pady=(2, 0))
+        ttk.Separator(f).pack(fill="x", padx=8, pady=8)
+        ttk.Label(f, text="Khung chữ (bấm để bật/chọn)", font=("Segoe UI", 10, "bold")).pack(anchor="w", padx=8)
+        zb = ttk.Frame(f)
+        zb.pack(fill="x", padx=8, pady=(2, 0))
+        self.ed_zone = tk.StringVar(value="title")
+        for n, k in enumerate(E.KINDS):
+            ttk.Radiobutton(zb, text=E.KIND_NAMES[k], value=k, variable=self.ed_zone,
+                            command=self.on_zone_radio).grid(row=n // 2, column=n % 2, sticky="w", padx=(0, 14))
         self.zone_frame = ttk.Frame(f)
-        self.zone_frame.pack(fill="both", expand=True, padx=10)
+        self.zone_frame.pack(fill="x", padx=8, pady=(4, 0))
+        ttk.Separator(f).pack(fill="x", padx=8, pady=8)
+        self.logo_frame = ttk.Frame(f)
+        self.logo_frame.pack(fill="x", padx=8, pady=(0, 10))
         self.sel = ("zone", "title")
         self._logo_ph = {}
         self._drag = None
         self.ed_photo = None
-        self.ed_scale = 1.0
+
+    def _ed_resized(self, e):
+        if self._ed_job:
+            self.after_cancel(self._ed_job)
+        self._ed_job = self.after(60, self._ed_refit)
+
+    def _ed_refit(self):
+        self._ed_job = None
+        if self.cur_pop is None or self.cur_pop < len(self.pops):
+            self.ed_redraw()
 
     def refresh_popup_list(self):
         self.lbl_pop_seg.configure(text=f"Kho popup cho: {E.SEG_NAMES[self.cur_seg.get()].upper()}")
@@ -503,19 +698,23 @@ class App(tk.Tk):
             self.select_popup()
         else:
             self.cur_pop = None
-            self.ed_canvas.delete("all")
+            self.ed_redraw()
             for w in self.zone_frame.winfo_children():
                 w.destroy()
+            self.zone_frame.configure(height=1)                   # khung rỗng không tự co lại
+            self.refresh_logo_panel()
 
     def add_popup(self):
         for p in filedialog.askopenfilenames(title="Chọn file popup (PNG)", filetypes=[("PNG", "*.png")]):
-            with Image.open(p) as im:
-                w, h = im.size
+            size = image_size(p)
+            if not size:
+                continue
+            w = size[0]
             if w != E.STD_POPUP_W:
                 messagebox.showwarning("Khác kích thước chuẩn", f"{os.path.basename(p)} rộng {w}px (chuẩn {E.STD_POPUP_W}px).\n"
                                        "Vẫn dùng được nhưng nên thiết kế đúng 1080px để chữ/khung chính xác.")
             self.pops.append(E.new_popup_cfg(p))
-        self.cur_pop = len(self.pops) - 1
+        self.cur_pop = len(self.pops) - 1 if self.pops else None
         self.refresh_popup_list()
 
     def del_popup(self):
@@ -590,27 +789,34 @@ class App(tk.Tk):
         """Hình học của khung chỉnh: sc = px canvas / px video; pr = vị trí popup trên video; k = popup → video."""
         base = self.ed_base_frame()
         vw, vh = base.size if base else (720, 1280)
+        hw, hh = self.ed_host.winfo_width(), self.ed_host.winfo_height()
+        if hw < 50 or hh < 50:                                     # tab chưa hiện lần nào
+            hw, hh = 340, 600
+        sc = min(hw / vw, hh / vh)                                 # luôn thấy trọn khung video, không phải cuộn
         im = self.ed_image()
         pr = E.popup_rect(self.pops[self.cur_pop], vw, vh, self.cfg)
-        return {"base": base, "vw": vw, "vh": vh, "sc": EDITOR_W / vw, "pr": pr, "k": pr[2] / im.width}
+        return {"base": base, "vw": vw, "vh": vh, "sc": sc, "pr": pr, "k": pr[2] / im.width}
 
     def ed_redraw(self):
         c = self.ed_canvas
         c.delete("all")
-        if self.cur_pop is None:
-            return
-        im = self.ed_image()
+        im = self.ed_image() if self.cur_pop is not None else None
         if im is None:
-            c.create_text(20, 20, anchor="nw", fill="white", text="Không thấy file popup (đã bị di chuyển?)")
+            self.geo = None
+            w, h = max(200, self.ed_host.winfo_width()), max(200, self.ed_host.winfo_height())
+            c.configure(width=w, height=h)
+            c.create_text(w / 2, h / 2, fill="white", width=w - 40, justify="center", font=("Segoe UI", 11), text=(
+                "Chưa có popup cho phần này.\nBấm «+ Thêm popup (PNG)…» ở bên phải để bắt đầu." if self.cur_pop is None else
+                "Không thấy file popup (đã bị di chuyển hoặc xoá?)."))
             return
         g = self.ed_geo()
         self.geo = g
-        h = int(g["vh"] * g["sc"])
-        c.configure(height=h)
+        w, h = max(1, int(g["vw"] * g["sc"])), max(1, int(g["vh"] * g["sc"]))
+        c.configure(width=w, height=h)
         if g["base"] is not None:
-            bg = g["base"].convert("RGB").resize((EDITOR_W, h), Image.BILINEAR)
+            bg = g["base"].convert("RGB").resize((w, h), Image.BILINEAR)
         else:
-            bg = Image.new("RGB", (EDITOR_W, h), (70, 80, 90))
+            bg = Image.new("RGB", (w, h), (70, 80, 90))
         self.ed_photo = ImageTk.PhotoImage(bg)
         c.create_image(0, 0, anchor="nw", image=self.ed_photo, tags="bg")
         self.draw_overlay()
@@ -843,8 +1049,10 @@ class App(tk.Tk):
         p = filedialog.askopenfilename(title="Chọn logo (PNG nền trong)", filetypes=[("PNG", "*.png")])
         if not p:
             return
-        with Image.open(p) as im:
-            w, h = im.size
+        size = image_size(p)
+        if not size:
+            return
+        w = size[0]
         pop = self.pops[self.cur_pop]
         pw = self.ed_image().width if self.ed_image() else E.STD_POPUP_W
         dw = min(w, int(pw * 0.25))
@@ -886,30 +1094,31 @@ class App(tk.Tk):
         for w in self.logo_frame.winfo_children():
             w.destroy()
         fr = self.logo_frame
+        fr.columnconfigure(3, weight=1)
+        ttk.Label(fr, text="Logo", font=("Segoe UI", 10, "bold")).grid(row=0, column=0, columnspan=4, sticky="w")
         bar = ttk.Frame(fr)
-        bar.grid(row=0, column=0, columnspan=8, sticky="w")
-        ttk.Label(bar, text="Logo:", font=("Segoe UI", 10, "bold")).pack(side="left")
-        ttk.Button(bar, text="+ Hiện cùng popup…", command=self.add_logo_to_popup).pack(side="left", padx=(6, 2))
-        ttk.Button(bar, text="+ Hiện suốt video…", command=self.add_video_logo).pack(side="left", padx=2)
-        ttk.Button(bar, text="Xoá logo đang chọn", command=self.del_logo_from_popup).pack(side="left", padx=2)
-        if self.cur_pop is not None and self.sel[0] == "glogo" and self.cfg["logo_file"]:
-            ttk.Label(fr, text=f"Đang chọn logo hiện suốt video: {os.path.basename(self.cfg['logo_file'])} (độ đậm chỉnh ở tab 4)",
-                      foreground="#777", wraplength=540).grid(row=1, column=0, columnspan=8, sticky="w")
-            return
-        if self.cur_pop is None or self.sel[0] != "logo":
-            ttk.Label(fr, text="Cả hai loại logo đều kéo thả được tới BẤT KỲ ĐÂU trên video. Viền cam = hiện cùng popup, viền đỏ = hiện suốt video.",
-                      foreground="#777", wraplength=540).grid(row=1, column=0, columnspan=8, sticky="w")
-            return
+        bar.grid(row=1, column=0, columnspan=4, sticky="w", pady=2)
+        ttk.Button(bar, text="+ Hiện cùng popup…", command=self.add_logo_to_popup).pack(side="left")
+        ttk.Button(bar, text="+ Hiện suốt video…", command=self.add_video_logo).pack(side="left", padx=4)
+
+        def tail(text):
+            note(fr, text).grid(row=9, column=0, columnspan=4, sticky="we", pady=2)
+        kind = self.sel[0] if self.cur_pop is not None else ""
+        if kind not in ("logo", "glogo") or kind == "glogo" and not self.cfg["logo_file"]:
+            return tail("Logo kéo thả được tới bất kỳ đâu trên video. Viền cam = hiện cùng popup, viền đỏ = hiện suốt video.")
+        ttk.Button(fr, text="Xoá logo đang chọn", command=self.del_logo_from_popup).grid(row=2, column=0, columnspan=4, sticky="w", pady=2)
+        if kind == "glogo":
+            return tail(f"Đang chọn logo hiện suốt video: {os.path.basename(self.cfg['logo_file'])} (độ đậm chỉnh ở tab 4)")
         logos = self.pops[self.cur_pop].get("logos", [])
         if self.sel[1] >= len(logos):
             return
         lg = logos[self.sel[1]]
         for i, (lab, key) in enumerate((("X", "x"), ("Y", "y"), ("Rộng", "w"), ("Đậm %", "opacity"))):
-            ttk.Label(fr, text=lab).grid(row=1, column=i * 2, sticky="w", padx=(0, 4), pady=2)
+            ttk.Label(fr, text=lab).grid(row=3 + i // 2, column=i % 2 * 2, sticky="w", padx=(0, 4), pady=2)
             v = tk.StringVar(value=str(lg.get(key, 100)))
-            ttk.Entry(fr, textvariable=v, width=6).grid(row=1, column=i * 2 + 1, padx=(0, 8))
+            ttk.Entry(fr, textvariable=v, width=6).grid(row=3 + i // 2, column=i % 2 * 2 + 1, sticky="w", padx=(0, 10))
             v.trace_add("write", lambda *a, key=key, v=v, lg=lg: self._lgset(lg, key, v.get()))
-        ttk.Label(fr, text=os.path.basename(lg["file"]), foreground="#777").grid(row=2, column=0, columnspan=8, sticky="w")
+        tail("Đang chọn: " + os.path.basename(lg["file"]))
 
     def _lgset(self, lg, key, text):
         try:
@@ -943,21 +1152,25 @@ class App(tk.Tk):
                         ).grid(row=0, column=0, columnspan=4, sticky="w")
         for i, (lab, sub) in enumerate((("X", 0), ("Y", 1), ("Rộng", 2), ("Cao", 3))):
             ent(lab, "box", 1 + i // 2, i % 2, 6, sub)
-        ent("Cỡ chữ lớn nhất", "max_size", 3, 0)
-        ent("Cỡ chữ nhỏ nhất", "min_size", 3, 1)
+        fr.columnconfigure(3, weight=1)
+        ent("Cỡ lớn nhất", "max_size", 3, 0)
+        ent("nhỏ nhất", "min_size", 3, 1)
         ent("Giãn dòng", "line_height", 4, 0)
-        ent("Viền chữ (px)", "stroke", 4, 1)
+        ent("Viền (px)", "stroke", 4, 1)
         ttk.Label(fr, text="Font").grid(row=5, column=0, sticky="w")
         fonts = sorted({f for f in os.listdir(E.FONT_DIR) if f.lower().endswith((".ttf", ".otf"))} |
                        ({"bahnschrift.ttf", "arialbd.ttf", "arial.ttf", "tahomabd.ttf", "segoeuib.ttf", "impact.ttf", "calibrib.ttf"} if E.IS_WIN else
                         {"Arial Bold.ttf", "Arial.ttf", "Impact.ttf", "Tahoma Bold.ttf", "Verdana Bold.ttf"}))
         fv = tk.StringVar(value=z["font"])
-        ttk.Combobox(fr, textvariable=fv, values=fonts, width=22).grid(row=5, column=1, columnspan=2, sticky="w")
+        ttk.Combobox(fr, textvariable=fv, values=fonts, width=20).grid(row=5, column=1, columnspan=3, sticky="w", pady=2)
         fv.trace_add("write", lambda *a: (z.__setitem__("font", fv.get()), self.after_zone_change()))
-        ttk.Button(fr, text="Chọn file font…", command=self.add_font).grid(row=5, column=3, sticky="w")
-        ent("Kiểu font*", "variation", 6, 0, 18)
+        ttk.Button(fr, text="Chọn file font…", command=self.add_font).grid(row=6, column=1, columnspan=3, sticky="w")
+        ttk.Label(fr, text="Kiểu font*").grid(row=7, column=0, sticky="w", pady=2)
+        vv = tk.StringVar(value=z["variation"])
+        ttk.Entry(fr, textvariable=vv, width=20).grid(row=7, column=1, columnspan=3, sticky="w")
+        vv.trace_add("write", lambda *a: self._zset("variation", vv.get(), None))
         up = tk.BooleanVar(value=z["uppercase"])
-        ttk.Checkbutton(fr, text="IN HOA", variable=up, command=lambda: (z.__setitem__("uppercase", up.get()), self.after_zone_change())).grid(row=6, column=2, sticky="w")
+        ttk.Checkbutton(fr, text="IN HOA", variable=up, command=lambda: (z.__setitem__("uppercase", up.get()), self.after_zone_change())).grid(row=8, column=0, columnspan=2, sticky="w")
         cb = tk.Label(fr, text="Màu chữ", width=9, relief="solid", bd=1, cursor="hand2",
                       bg=hexcol(z["color"]), fg="white" if sum(z["color"]) < 380 else "black")
 
@@ -968,11 +1181,11 @@ class App(tk.Tk):
                 cb.configure(bg=hexcol(z["color"]), fg="white" if sum(z["color"]) < 380 else "black")
                 self.after_zone_change()
         cb.bind("<Button-1>", lambda e: pick())
-        cb.grid(row=6, column=3, sticky="w")
-        ttk.Label(fr, text="*Kiểu font chỉ dùng cho font biến thiên như Bahnschrift (vd: Bold Condensed). Font khác để trống.",
-                  foreground="#777", wraplength=540).grid(row=7, column=0, columnspan=4, sticky="w", pady=2)
-        self.lbl_cap = ttk.Label(fr, text="", foreground="#0a5", font=("Segoe UI", 10, "bold"), wraplength=540)
-        self.lbl_cap.grid(row=8, column=0, columnspan=4, sticky="w", pady=6)
+        cb.grid(row=8, column=2, columnspan=2, sticky="w", pady=4)
+        self.lbl_cap = note(fr, "", "#0a5", font=("Segoe UI", 9, "bold"))
+        self.lbl_cap.grid(row=9, column=0, columnspan=4, sticky="we", pady=4)
+        note(fr, "*Chỉ dùng cho font biến thiên như Bahnschrift (vd: Bold Condensed). Font khác để trống.").grid(
+            row=10, column=0, columnspan=4, sticky="we")
         self.update_capacity()
 
     def _zset(self, key, text, sub):
@@ -994,7 +1207,9 @@ class App(tk.Tk):
     def after_zone_change(self):
         self.update_capacity()
         self.schedule_preview()
-        self.after(50, self.refresh_table_flags)
+        if self._flag_job:                                         # gộp nhiều lần chỉnh liên tiếp thành 1 lần kiểm tra
+            self.after_cancel(self._flag_job)
+        self._flag_job = self.after(300, self.refresh_table_flags)
 
     def update_capacity(self):
         if self.cur_pop is None or not hasattr(self, "lbl_cap"):
@@ -1002,8 +1217,7 @@ class App(tk.Tk):
         try:
             z = self.zone()
             a, b = E.max_chars(z, z["max_size"]), E.max_chars(z, z["min_size"])
-            self.lbl_cap.configure(text=f"Khung {z['box'][2]}x{z['box'][3]}px:  chữ to nhất (cỡ {z['max_size']}) ≈ {a} ký tự  ·  "
-                                        f"chữ nhỏ nhất (cỡ {z['min_size']}) ≈ {b} ký tự = SỐ KÝ TỰ TỐI ĐA")
+            self.lbl_cap.configure(text=f"Tối đa ≈ {b} ký tự (chữ co về cỡ {z['min_size']}).\nMuốn chữ to nhất (cỡ {z['max_size']}): ≤ {a} ký tự.")
         except Exception:
             pass
 
@@ -1040,14 +1254,14 @@ class App(tk.Tk):
         row("Cách mép (px, tính trên 1080)", lambda: ttk.Entry(g, textvariable=self.sv["popup_margin"], width=8))
         row("Độ rộng popup (% rộng video)", lambda: ttk.Entry(g, textvariable=self.sv["popup_scale"], width=8))
         head("Thời điểm hiện popup (bật/tắt từng phần ở tab 5 · Xuất)")
-        row("   bắt đầu ở giây", lambda: ttk.Entry(g, textvariable=self.sv["seg_start_at"], width=8))
-        row("   hiện bao nhiêu giây", lambda: ttk.Entry(g, textvariable=self.sv["seg_start_dur"], width=8))
-        row("   hiện bao nhiêu giây", lambda: ttk.Entry(g, textvariable=self.sv["seg_mid_dur"], width=8))
-        row("   hiện bao nhiêu giây", lambda: ttk.Entry(g, textvariable=self.sv["seg_end_dur"], width=8))
+        row("   Đầu video: bắt đầu ở giây", lambda: ttk.Entry(g, textvariable=self.sv["seg_start_at"], width=8))
+        row("   Đầu video: hiện bao nhiêu giây", lambda: ttk.Entry(g, textvariable=self.sv["seg_start_dur"], width=8))
+        row("   Giữa video: hiện bao nhiêu giây", lambda: ttk.Entry(g, textvariable=self.sv["seg_mid_dur"], width=8))
+        row("   Cuối video: hiện bao nhiêu giây", lambda: ttk.Entry(g, textvariable=self.sv["seg_end_dur"], width=8))
         row("Thời gian mờ dần (giây)", lambda: ttk.Entry(g, textvariable=self.sv["fade"], width=8))
         head("Logo (hiện suốt video)  —  PNG nền trong, rộng ≥ 500px")
         fr = ttk.Frame(g)
-        ttk.Entry(fr, textvariable=self.sv["logo_file"], width=34).pack(side="left")
+        ttk.Entry(fr, textvariable=self.sv["logo_file"], width=22).pack(side="left")
         ttk.Button(fr, text="Chọn…", command=self.pick_logo).pack(side="left", padx=4)
         ttk.Button(fr, text="Bỏ logo", command=lambda: self.sv["logo_file"].set("")).pack(side="left")
         row("File logo", lambda: fr)
@@ -1058,12 +1272,12 @@ class App(tk.Tk):
 
     def pick_logo(self):
         p = filedialog.askopenfilename(title="Chọn logo (PNG)", filetypes=[("PNG", "*.png")])
-        if p:
-            with Image.open(p) as im:
-                if im.width < 500:
-                    messagebox.showwarning("Logo nhỏ", f"Logo rộng {im.width}px (<500px) có thể bị mờ khi đặt lên video.")
+        size = image_size(p) if p else None
+        if size:
+            if size[0] < 500:
+                messagebox.showwarning("Logo nhỏ", f"Logo rộng {size[0]}px (<500px) có thể bị mờ khi đặt lên video.")
             self.sv["logo_file"].set(p)
-        return bool(p)
+        return bool(size)
 
     # ---- tab 5: xuất
     def _tab_run(self):
@@ -1082,21 +1296,58 @@ class App(tk.Tk):
         ttk.Label(g, text="Số video chạy song song").grid(row=1, column=0, sticky="w", pady=3)
         ttk.Entry(g, textvariable=self.sv["workers"], width=8).grid(row=1, column=1, sticky="w")
         ttk.Checkbutton(g, text="Dùng card đồ hoạ để mã hoá (nhanh hơn)", variable=self.sv["gpu"]).grid(row=2, column=0, columnspan=3, sticky="w")
-        ttk.Checkbutton(g, text="Bỏ qua video đã xuất", variable=self.sv["skip"]).grid(row=3, column=0, columnspan=3, sticky="w")
+        ttk.Checkbutton(g, text="Bỏ qua video đã xuất (tự xuất lại nếu đã đổi chữ, popup, cài đặt)", variable=self.sv["skip"]).grid(row=3, column=0, columnspan=3, sticky="w")
         b = ttk.Frame(f)
         b.pack(fill="x", padx=10)
-        self.btn_all = ttk.Button(b, text="▶ Chạy TẤT CẢ", command=lambda: self.run(False))
+        self.btn_all = Primary(b, "▶ Chạy TẤT CẢ", lambda: self.run(False))
         self.btn_all.pack(side="left", padx=2)
         self.btn_sel = ttk.Button(b, text="▶ Chạy dòng đã chọn", command=lambda: self.run(True))
-        self.btn_sel.pack(side="left", padx=2)
-        ttk.Button(b, text="■ Dừng", command=lambda: setattr(self, "stop_flag", True)).pack(side="left", padx=2)
-        ttk.Button(b, text="Mở thư mục xuất", command=lambda: self.open_folder(self._out())).pack(side="left", padx=2)
+        self.btn_sel.pack(side="left", padx=4)
+        self.btn_stop = ttk.Button(b, text="■ Dừng", command=self.stop_run)
+        self.btn_stop.pack(side="left", padx=2)
+        b2 = ttk.Frame(f)
+        b2.pack(fill="x", padx=10, pady=(6, 0))
+        self.btn_retry = ttk.Button(b2, text="↻ Chạy lại video lỗi", command=self.run_failed)
+        self.btn_retry.pack(side="left", padx=2)
+        ttk.Button(b2, text="Mở thư mục xuất", command=lambda: self.open_folder(self._out())).pack(side="left", padx=4)
         self.prog = ttk.Progressbar(f)
         self.prog.pack(fill="x", padx=10, pady=8)
-        self.lbl_prog = ttk.Label(f, text="")
-        self.lbl_prog.pack(anchor="w", padx=10)
-        self.log = tk.Text(f, height=14, state="disabled", font=("Consolas", 9))
-        self.log.pack(fill="both", expand=True, padx=10, pady=6)
+        self.lbl_prog = note(f, "", "#222", font=("Segoe UI", 10, "bold"))
+        self.lbl_prog.pack(fill="x", padx=10)
+        lg = ttk.Frame(f)
+        lg.pack(fill="both", expand=True, padx=10, pady=6)
+        lsb = ttk.Scrollbar(lg, orient="vertical")
+        lsb.pack(side="right", fill="y")
+        self.log = tk.Text(lg, height=6, width=20, state="disabled", font=("Consolas" if E.IS_WIN else "Menlo", 9), yscrollcommand=lsb.set)
+        self.log.pack(side="left", fill="both", expand=True)
+        self.log.tag_configure("err", foreground="#c00000")
+        lsb.configure(command=self.log.yview)
+        self._run_buttons()
+
+    def _run_buttons(self):
+        """Bật/tắt nút theo trạng thái: đang chạy thì chỉ còn nút Dừng."""
+        on, off = ["!disabled"], ["disabled"]
+        self.btn_all.state(off if self.running else on)
+        self.btn_sel.state(off if self.running else on)
+        self.btn_stop.state(on if self.running else off)
+        self.btn_retry.state(on if not self.running and self.failed_idx() else off)
+
+    def failed_idx(self):
+        return [i for i, r in enumerate(self.rows) if r.get("status", "").startswith("LỖI")]
+
+    def run_failed(self):
+        self.run(False, self.failed_idx())
+
+    def show_progress(self, end=False):
+        c = self.counts
+        s = f"{self.done}/{self.total}  ·  Xong {c['ok']}  ·  Bỏ qua {c['skip']}  ·  Lỗi {c['err']}" + (f"  ·  Đã dừng {c['stop']}" if c["stop"] else "")
+        spent, real = time.time() - self.t0, c["ok"] + c["err"]
+        if end:
+            s += f"  ·  Mất {fmt_time(spent)}"
+        elif real and self.total > self.done:
+            s += f"  ·  Còn khoảng {fmt_time(spent / real * (self.total - self.done))}"
+        self.lbl_prog.configure(text=s)
+        return s
 
     def _out(self):
         o = self.cfg["out"] or DEFAULT_OUT
@@ -1112,7 +1363,7 @@ class App(tk.Tk):
 
     def log_line(self, s):
         self.log.configure(state="normal")
-        self.log.insert("end", s + "\n")
+        self.log.insert("end", s + "\n", ("err",) if "LỖI" in s else ())
         self.log.see("end")
         self.log.configure(state="disabled")
 
@@ -1137,9 +1388,9 @@ class App(tk.Tk):
 
     def row_values(self, r):
         st = r["segs"]["start"]
-        return [os.path.basename(r["video"]), os.path.basename(st["popup"]) if st["popup"] else "",
+        return [os.path.basename(r["video"]), r.get("status", ""), os.path.basename(st["popup"]) if st["popup"] else "",
                 st["title"].replace("\n", " "), st["desc"].replace("\n", " "),
-                "✓" if self.cfg["seg_mid_on"] else "", "✓" if self.cfg["seg_end_on"] else "", r.get("status", "")]
+                "✓" if self.cfg["seg_mid_on"] else "", "✓" if self.cfg["seg_end_on"] else ""]
 
     def refresh_table(self, keep_sel=True):
         sel = set(self.tree.selection()) if keep_sel else set()
@@ -1150,11 +1401,15 @@ class App(tk.Tk):
             if self.tree.exists(s):
                 self.tree.selection_add(s)
         self.lbl_count.configure(text=f"{len(self.rows)} video")
+        self._run_buttons()
 
-    def refresh_table_flags(self):
-        for i, r in enumerate(self.rows):
+    def refresh_table_flags(self, start=0):
+        """Kiểm tra chữ dài theo từng nhóm nhỏ để giao diện không bị khựng khi có hàng trăm video."""
+        end = min(len(self.rows), start + 20)
+        for i in range(start, end):
             if self.tree.exists(str(i)):
-                self.tree.item(str(i), tags=("bad",) if self.row_bad(r) else ())
+                self.tree.item(str(i), tags=("bad",) if self.row_bad(self.rows[i]) else ())
+        self._flag_job = self.after(1, lambda: self.refresh_table_flags(end)) if end < len(self.rows) else None
 
     def update_row_view(self, i):
         r = self.rows[i]
@@ -1363,13 +1618,21 @@ class App(tk.Tk):
             self.render_preview()
 
     # ------------------------------------------------------------ chạy hàng loạt
-    def run(self, only_selected):
-        idx = self.sel_idx() if only_selected else list(range(len(self.rows)))
+    def stop_run(self):
+        if self.running and not self.stop_flag:
+            self.stop_flag = True
+            self.log_line("Đang dừng…")
+
+    def run(self, only_selected, idx=None):
+        if self.running:
+            return
+        if idx is None:
+            idx = self.sel_idx() if only_selected else list(range(len(self.rows)))
         if not idx:
             return messagebox.showinfo("Trống", "Chưa có video để chạy.")
         segs = [s for s in E.SEGS if self.cfg[f"seg_{s}_on"]]
         if not segs and not self.cfg["logo_file"]:
-            return messagebox.showinfo("Chưa bật gì", "Tab 4: hãy bật ít nhất 1 thời điểm hiện popup hoặc chọn logo.")
+            return messagebox.showinfo("Chưa bật gì", "Tab 5: hãy tích ít nhất 1 phần (Đầu / Giữa / Cuối video), hoặc chọn logo ở tab 4.")
         bad = sum(self.row_bad(self.rows[i]) for i in idx)
         if bad and not messagebox.askyesno("Chữ quá dài", f"{bad} video có chữ dài hơn khung (dòng đỏ), chữ sẽ tràn khung.\nVẫn chạy?"):
             return
@@ -1378,15 +1641,19 @@ class App(tk.Tk):
         popups = copy.deepcopy(self.popups)
         pmap = {s: {p["file"]: p for p in popups[s]} for s in E.SEGS}
         rows = copy.deepcopy(self.rows)
-        names = [os.path.splitext(os.path.basename(r["video"]))[0] for r in rows]
+        live = list(self.rows)                                     # giữ đúng dòng, dù bảng bị xoá/thêm lúc đang chạy
         out_dir = self._out()
+        book = Exported(out_dir)
+        names, keys = book.plan([r["video"] for r in rows], idx)
         tmpdir = tempfile.mkdtemp(prefix="popupvid_")
         workers = max(1, int(cfg["workers"]))
         self.stop_flag = False
-        self.btn_all.state(["disabled"])
-        self.btn_sel.state(["disabled"])
+        self.running = True
+        self._run_buttons()
         self.prog.configure(maximum=len(idx), value=0)
-        self.done, self.total = 0, len(idx)
+        self.done, self.total, self.t0 = 0, len(idx), time.time()
+        self.counts = {"ok": 0, "skip": 0, "err": 0, "stop": 0}
+        self.show_progress()
         self.log_line(f"Bắt đầu {len(idx)} video…")
 
         def work(i):
@@ -1396,9 +1663,9 @@ class App(tk.Tk):
             v = r["video"]
             if not os.path.isfile(v):
                 return "LỖI: không thấy file video"
-            name = names[i] + (f"_{i + 1}" if names.count(names[i]) > 1 else "")
-            out = os.path.join(out_dir, name + ".mp4")
-            if cfg["skip"] and os.path.isfile(out):
+            out = os.path.join(out_dir, names[i])
+            sig = job_sig(r, segs, pmap, cfg)
+            if cfg["skip"] and book.is_done(names[i], sig):
                 return "bỏ qua (đã có)"
             vw, vh, dur = E.probe(v)
             layers = []
@@ -1417,19 +1684,24 @@ class App(tk.Tk):
                 lgp = os.path.join(tmpdir, f"{i}_logo.png")
                 lg.save(lgp)
             try:
-                E.render(v, out, layers, lgp, dur, float(cfg["fade"]), cfg["gpu"])
+                E.render(v, out, layers, lgp, dur, float(cfg["fade"]), cfg["gpu"],
+                         stop=lambda: self.stop_flag)
+                book.add(names[i], keys[i], sig)
+            except E.Stopped:
+                return "đã dừng"
             finally:
                 for pth, _, _ in layers:
                     if os.path.isfile(pth):
                         os.remove(pth)
                 if lgp and os.path.isfile(lgp):
                     os.remove(lgp)
-            return "OK"
+            return "OK" if names[i] == os.path.splitext(os.path.basename(v))[0] + ".mp4" else f"OK → {names[i]}"
 
         def runner():
             with ThreadPoolExecutor(max_workers=workers) as ex:
-                futs = [(i, ex.submit(work, i)) for i in idx]
-                for i, fut in futs:
+                futs = {ex.submit(work, i): i for i in idx}
+                for fut in as_completed(futs):
+                    i = futs[fut]
                     try:
                         st = fut.result()
                     except subprocess.CalledProcessError as e:
@@ -1438,10 +1710,11 @@ class App(tk.Tk):
                             st += " (thử bỏ tick dùng card đồ hoạ)"
                     except Exception as e:
                         st = f"LỖI: {e}"
-                    self.q.put(("row", i, st))
+                    self.q.put(("row", live[i], st))
             shutil.rmtree(tmpdir, ignore_errors=True)
             self.q.put(("end",))
-        threading.Thread(target=runner, daemon=True).start()
+        self._runner = threading.Thread(target=runner, daemon=True)
+        self._runner.start()
 
     def _poll(self):
         try:
@@ -1450,18 +1723,21 @@ class App(tk.Tk):
                 if m[0] == "log":
                     self.log_line(m[1])
                 elif m[0] == "row":
-                    _, i, st = m
-                    if i < len(self.rows):
-                        self.rows[i]["status"] = st
+                    _, r, st = m
+                    r["status"] = st
+                    i = next((n for n, x in enumerate(self.rows) if x is r), None)
+                    if i is not None and self.tree.exists(str(i)):
                         self.update_row_view(i)
-                        self.log_line(f"{os.path.basename(self.rows[i]['video'])}: {st}")
+                    self.log_line(f"{os.path.basename(r['video'])}: {st}")
                     self.done += 1
                     self.prog.configure(value=self.done)
-                    self.lbl_prog.configure(text=f"{self.done}/{self.total}")
+                    self.counts["ok" if st.startswith("OK") else "skip" if st.startswith("bỏ qua") else
+                                "stop" if st == "đã dừng" else "err"] += 1
+                    self.show_progress()
                 elif m[0] == "end":
-                    self.btn_all.state(["!disabled"])
-                    self.btn_sel.state(["!disabled"])
-                    self.log_line("XONG.")
+                    self.running = False
+                    self._run_buttons()
+                    self.log_line(("ĐÃ DỪNG. " if self.stop_flag else "XONG. ") + self.show_progress(True))
                     self._save_state()
         except queue.Empty:
             pass
