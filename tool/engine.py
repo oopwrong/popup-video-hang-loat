@@ -165,10 +165,14 @@ def draw_zone(draw, zone, text):
 
 # ------------------------------------------------------------------ ghép lớp
 def compose_popup(pcfg, texts, vw, vh, cfg):
-    """Ảnh RGBA đúng kích thước video, popup đã đặt đúng vị trí."""
+    """Ảnh RGBA đúng kích thước video. Logo và khung chữ được phép nằm NGOÀI ảnh popup (không bị cắt)."""
     with Image.open(pcfg["file"]) as im:
         img = im.convert("RGBA")
-    for lg in pcfg.get("logos", []):                      # logo nằm trong popup (dưới lớp chữ)
+    pw, ph = img.size
+    x, y, nw, nh = _popup_rect_from_size(img.size, vw, vh, cfg)
+    k = nw / pw                                           # 1 px popup gốc = k px video
+    logos = []
+    for lg in pcfg.get("logos", []):
         if os.path.isfile(lg["file"]):
             with Image.open(lg["file"]) as li:
                 li = li.convert("RGBA")
@@ -176,20 +180,35 @@ def compose_popup(pcfg, texts, vw, vh, cfg):
             li = li.resize((w, max(1, round(li.height * w / li.width))), Image.LANCZOS)
             if lg.get("opacity", 100) < 100:
                 li.putalpha(li.getchannel("A").point(lambda v, o=lg["opacity"]: int(v * o / 100)))
-            layer = Image.new("RGBA", img.size, (0, 0, 0, 0))
-            layer.paste(li, (int(lg["x"]), int(lg["y"])))
-            img = Image.alpha_composite(img, layer)
-    d = ImageDraw.Draw(img)
-    for k in KINDS:
-        z = pcfg["zones"][k]
-        t = (texts.get(k) or "").strip()
-        if z["enabled"] and t:
-            draw_zone(d, z, t)
-    x, y, nw, nh = _popup_rect_from_size(img.size, vw, vh, cfg)
-    if (nw, nh) != img.size:
-        img = img.resize((nw, nh), Image.LANCZOS)
+            logos.append((li, int(lg["x"]), int(lg["y"])))
+    zones = [(pcfg["zones"][kd], (texts.get(kd) or "").strip()) for kd in KINDS]
+    zones = [(z, t) for z, t in zones if z["enabled"] and t]
+    # vùng vẽ = popup + mọi logo/khung chữ, giới hạn trong phần nhìn thấy của video
+    boxes = [(0, 0, pw, ph)] + [(lx, ly, lx + li.width, ly + li.height) for li, lx, ly in logos]
+    for z, _ in zones:
+        zx, zy, zw, zh = z["box"]
+        boxes.append((zx - 20, zy - 20, zx + zw + 20, zy + zh + 20))     # chừa chỗ cho viền chữ
+    x0 = min(0, max(min(q[0] for q in boxes), int(-x / k) - 1))
+    y0 = min(0, max(min(q[1] for q in boxes), int(-y / k) - 1))
+    x1 = max(pw, min(max(q[2] for q in boxes), int((vw - x) / k) + 1))
+    y1 = max(ph, min(max(q[3] for q in boxes), int((vh - y) / k) + 1))
+    x0, y0, x1, y1 = int(x0), int(y0), int(x1), int(y1)
+    size = (x1 - x0, y1 - y0)
+    big = Image.new("RGBA", size, (0, 0, 0, 0))
+    big.paste(img, (-x0, -y0))
+    for li, lx, ly in logos:                              # logo nằm trên popup, dưới chữ
+        layer = Image.new("RGBA", size, (0, 0, 0, 0))
+        layer.paste(li, (lx - x0, ly - y0))
+        big = Image.alpha_composite(big, layer)
+    d = ImageDraw.Draw(big)
+    for z, t in zones:
+        zx, zy, zw, zh = z["box"]
+        draw_zone(d, dict(z, box=[zx - x0, zy - y0, zw, zh]), t)
+    out = (max(1, round(size[0] * k)), max(1, round(size[1] * k)))
+    if out != size:
+        big = big.resize(out, Image.LANCZOS)
     canvas = Image.new("RGBA", (vw, vh), (0, 0, 0, 0))
-    canvas.paste(img, (x, y))
+    canvas.paste(big, (x + round(x0 * k), y + round(y0 * k)))
     return canvas
 
 

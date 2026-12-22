@@ -694,7 +694,7 @@ class App(tk.Tk):
                 c.create_text(X + 4, Y + 2, anchor="nw", fill=col, text=E.KIND_NAMES[sel[1]], font=("Segoe UI", 9, "bold"), tags="ov")
             if selected:
                 self._handles(X, Y, W, H, col, corners_only=sel[0] in self.LOCK)
-        name = {"popup": "popup", "glogo": "logo video", "logo": "logo trong popup"}
+        name = {"popup": "popup", "glogo": "logo hiện suốt video", "logo": "logo hiện cùng popup"}
         c.create_text(6, 4, anchor="nw", fill="#ffffff", font=("Segoe UI", 9, "bold"), tags="ov",
                       text=("Đang chọn: " + (name.get(self.sel[0]) or E.KIND_NAMES.get(self.sel[1], ""))))
 
@@ -856,9 +856,24 @@ class App(tk.Tk):
         self.refresh_logo_panel()
         self.after_zone_change()
 
+    def add_video_logo(self):
+        """Logo hiện suốt video (1 logo, dùng chung cho mọi video)."""
+        if self.cur_pop is None:
+            return messagebox.showinfo("Chưa có popup", "Thêm hoặc chọn 1 popup trước.")
+        if not self.pick_logo():
+            return
+        self.sel = ("glogo", 0)
+        self.ed_redraw()
+        self.refresh_logo_panel()
+
     def del_logo_from_popup(self):
+        if self.cur_pop is not None and self.sel[0] == "glogo":
+            self.sv["logo_file"].set("")
+            self.sel = ("zone", self.ed_zone.get())
+            self.ed_redraw()
+            return self.refresh_logo_panel()
         if self.cur_pop is None or self.sel[0] != "logo":
-            return messagebox.showinfo("Chưa chọn logo", "Bấm vào logo trong popup (viền cam) rồi xoá.")
+            return messagebox.showinfo("Chưa chọn logo", "Bấm vào logo trên khung video (viền cam hoặc đỏ) rồi xoá.")
         logos = self.pops[self.cur_pop].get("logos", [])
         if self.sel[1] < len(logos):
             logos.pop(self.sel[1])
@@ -873,11 +888,16 @@ class App(tk.Tk):
         fr = self.logo_frame
         bar = ttk.Frame(fr)
         bar.grid(row=0, column=0, columnspan=8, sticky="w")
-        ttk.Label(bar, text="Logo trong popup:", font=("Segoe UI", 10, "bold")).pack(side="left")
-        ttk.Button(bar, text="+ Thêm logo…", command=self.add_logo_to_popup).pack(side="left", padx=6)
-        ttk.Button(bar, text="Xoá logo đang chọn", command=self.del_logo_from_popup).pack(side="left")
+        ttk.Label(bar, text="Logo:", font=("Segoe UI", 10, "bold")).pack(side="left")
+        ttk.Button(bar, text="+ Hiện cùng popup…", command=self.add_logo_to_popup).pack(side="left", padx=(6, 2))
+        ttk.Button(bar, text="+ Hiện suốt video…", command=self.add_video_logo).pack(side="left", padx=2)
+        ttk.Button(bar, text="Xoá logo đang chọn", command=self.del_logo_from_popup).pack(side="left", padx=2)
+        if self.cur_pop is not None and self.sel[0] == "glogo" and self.cfg["logo_file"]:
+            ttk.Label(fr, text=f"Đang chọn logo hiện suốt video: {os.path.basename(self.cfg['logo_file'])} (độ đậm chỉnh ở tab 4)",
+                      foreground="#777", wraplength=540).grid(row=1, column=0, columnspan=8, sticky="w")
+            return
         if self.cur_pop is None or self.sel[0] != "logo":
-            ttk.Label(fr, text="Logo của popup nằm TRONG popup (đi theo popup). Logo chung cho cả video chọn ở tab 4.",
+            ttk.Label(fr, text="Cả hai loại logo đều kéo thả được tới BẤT KỲ ĐÂU trên video. Viền cam = hiện cùng popup, viền đỏ = hiện suốt video.",
                       foreground="#777", wraplength=540).grid(row=1, column=0, columnspan=8, sticky="w")
             return
         logos = self.pops[self.cur_pop].get("logos", [])
@@ -1043,6 +1063,7 @@ class App(tk.Tk):
                 if im.width < 500:
                     messagebox.showwarning("Logo nhỏ", f"Logo rộng {im.width}px (<500px) có thể bị mờ khi đặt lên video.")
             self.sv["logo_file"].set(p)
+        return bool(p)
 
     # ---- tab 5: xuất
     def _tab_run(self):
