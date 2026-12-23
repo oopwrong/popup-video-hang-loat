@@ -33,4 +33,11 @@ do_chu/
 *.onnx
 *.npz
 *.data
+
+# Dữ liệu riêng và file tạm của app
 loi.txt
+project.json.lock
+project.json.loi
+_popup_da_xuat.json
+*.wav
+*.mp3
