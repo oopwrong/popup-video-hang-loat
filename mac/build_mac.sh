@@ -6,7 +6,7 @@ cd "$(dirname "$0")/.."
 ARCH="$(uname -m)"                     # arm64 (M1/M2/M3...) hoặc x86_64 (Intel)
 echo "== Build PopupVideo cho Mac ($ARCH) =="
 
-python3 -m pip install --upgrade pip pyinstaller pillow openpyxl imageio-ffmpeg
+python3 -m pip install --upgrade pip pyinstaller pillow openpyxl edge-tts imageio-ffmpeg
 
 # ffmpeg đi kèm app (để máy khác không phải cài). Ưu tiên file bạn tự đặt vào mac/bin/
 mkdir -p mac/bin

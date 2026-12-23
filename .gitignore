@@ -17,6 +17,8 @@ mac/dist/
 project.json
 tool/project.json
 tool/fonts/
+tool/voice_cache/
+tool/eleven.json
 tool/assets/
 danh_sach*.xlsx
 *.xlsx
@@ -24,3 +26,11 @@ danh_sach*.xlsx
 # Python
 __pycache__/
 *.pyc
+
+# Bộ giọng và bộ dò chữ chạy trên máy (rất nặng, chỉ có trong bộ cài ở mục Releases)
+giong_*/
+do_chu/
+*.onnx
+*.npz
+*.data
+loi.txt
