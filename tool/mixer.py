@@ -26,6 +26,19 @@ def check(cfg):
         raise MixError("Số giây bỏ đầu / bỏ cuối không được âm.")
 
 
+def loc(src, cfg, stop=None):
+    """Bỏ các video chỉ là một tấm hình đứng yên khỏi nguồn (nếu đang tích). Trả về (nguồn còn lại, câu báo)."""
+    if not cfg["mix_yen"]:
+        return src, ""
+    with ThreadPoolExecutor(max_workers=6) as ex:
+        yen = list(ex.map(lambda x: not (stop and stop()) and E.dung_yen(*x), src))
+    bo = [os.path.basename(p) for (p, _), y in zip(src, yen) if y]
+    if bo and len(bo) == len(src):
+        raise MixError(("Video nguồn này" if len(bo) == 1 else f"Cả {len(bo)} video nguồn") + " chỉ là hình đứng yên, ghép ra sẽ không có chuyển động. "
+                       "Hãy thêm video khác, hoặc bỏ tích «Bỏ qua video chỉ có hình đứng yên».")
+    return [x for x, y in zip(src, yen) if not y], f"Không dùng {len(bo)} video hình đứng yên ({', '.join(bo[:2])}{'…' if len(bo) > 2 else ''}). " if bo else ""
+
+
 def cut(sources, cfg, rnd=random):
     """sources: [(đường dẫn, số giây)] -> [(đường dẫn, bắt đầu, dài)], các đoạn không chồng lên nhau."""
     lo, hi, out = cfg["mix_min"], cfg["mix_max"], []

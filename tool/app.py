@@ -23,7 +23,7 @@ STATE = os.path.join(E.DATA_DIR, "project.json")
 VIDEO_EXT = (".mp4", ".mov", ".mkv", ".avi", ".webm", ".m4v")
 DEFAULT_OUT = (os.path.join(os.path.expanduser("~"), "Documents", "PopupVideo", "output")
                if getattr(sys, "frozen", False) else os.path.join(os.path.dirname(E.BASE), "output"))
-COLS = [("video", "Video", 200), ("status", "Trạng thái", 115), ("popup", "Popup", 150), ("title", "Tiêu đề (đầu)", 240),
+COLS = [("video", "Video", 200), ("voice", "Voice", 50), ("status", "Trạng thái", 115), ("popup", "Popup", 150), ("title", "Tiêu đề (đầu)", 240),
         ("desc", "Mô tả (đầu)", 160), ("mid", "Giữa", 55), ("end", "Cuối", 55)]
 SIDE_W = 300                                                     # cột điều khiển bên phải khung chỉnh popup
 POS_OPTS = ["Sát đáy", "Giữa khung", "Sát đỉnh", "Tự do"]
@@ -114,7 +114,8 @@ def doc_duoc_anh(path):
         return False
 
 
-DUONG_DAN = ("logo_file", "nhac_path", "mix_dir", "mix_out", "kb_dir", "kb_out")
+DUONG_DAN = ("logo_file", "nhac_path", "mix_dir", "mix_out")
+VIDEO_GHEP = {k: re.compile(rf"^({t})_\d{{8}}_\d{{6}}_\d+\.mp4$", re.I) for k, t in (("mix", "tron|kichban"), ("kb", "kichban"))}   # tên video do app ghép ra
 
 
 class Exported:
@@ -357,7 +358,7 @@ class App(tk.Tk):
         self._ed_dirty = False
         self.preview_job = None
         self.stop_flag = False
-        self.mix_win = self.kb_win = self._mv = None
+        self.mix_win = self.kb_win = self._mv = self.rb_bang = None
         self._ap_undo, self._ap_msg, self.ap_chu = None, "", tk.BooleanVar(value=False)
         self.cur_pop = None
         self._loading = False
@@ -1846,6 +1847,7 @@ class App(tk.Tk):
             idx = self.sel_idx()
             if idx and not self._loading:
                 self.rows[idx[0]]["voice"] = self.t_voice.get("1.0", "end").strip()
+                self.tree.set(str(idx[0]), "voice", "✓" if self.rows[idx[0]]["voice"] else "")
             self.update_voice_info()
 
     def update_voice_info(self):
@@ -2063,9 +2065,13 @@ class App(tk.Tk):
         self.log.configure(state="disabled")
 
     # ------------------------------------------------------------ bảng video
+    @staticmethod
+    def ma_moi():
+        return uuid.uuid4().hex[:12]
+
     def new_row(self, path):
         empty = {"popup": "", "title": "", "desc": "", "date": "", "source": ""}
-        return {"video": path, "ma": uuid.uuid4().hex[:12], "status": "", "voice": "", "segs": {s: dict(empty) for s in E.SEGS}}
+        return {"video": path, "ma": self.ma_moi(), "status": "", "voice": "", "segs": {s: dict(empty) for s in E.SEGS}}
 
     def row_dur(self, r, dur):
         """Số giây của video khi xuất: dòng làm từ kịch bản được cắt cho vừa voice."""
@@ -2090,7 +2096,7 @@ class App(tk.Tk):
 
     def row_values(self, r):
         st = r["segs"]["start"]
-        return [os.path.basename(r["video"]), r.get("status", ""), os.path.basename(st["popup"]) if st["popup"] else "",
+        return [os.path.basename(r["video"]), "✓" if r["voice"].strip() else "", r.get("status", ""), os.path.basename(st["popup"]) if st["popup"] else "",
                 st["title"].replace("\n", " "), st["desc"].replace("\n", " "),
                 "✓" if self.cfg["seg_mid_on"] else "", "✓" if self.cfg["seg_end_on"] else ""]
 
@@ -2107,6 +2113,10 @@ class App(tk.Tk):
         if sel:                                                    # chọn một lần: chọn từng dòng thì mỗi dòng lại vẽ lại cả màn hình
             self.tree.selection_set(sel)
         self.lbl_count.configure(text=f"Danh sách video ({len(self.rows)})")
+        if self.rb_bang:
+            self.rb_bang.configure(text=f"Tất cả video trong bảng ({len(self.tu_bang('mix'))})")
+        if self.kb_win:
+            self.kb_win.dem_nguon()
         if self.rows:
             self.lbl_empty.place_forget()
         else:
@@ -2171,17 +2181,34 @@ class App(tk.Tk):
             self.kb_win.deiconify()
             self.kb_win.lift()
             return self.kb_win.dem()
-        self.kb_win = KB.CuaSo(self, UI, VIDEO_EXT)
+        self.kb_win = KB.CuaSo(self, UI)
 
-    def boc_va_xuat(self):
-        """Bốc chữ, popup cho các dòng đang chọn rồi xuất luôn."""
-        segs = [s for s in E.SEGS if self.seg_on(s)]
-        if segs:
-            self.assign(True)
-            if not all(self.rows[i]["segs"][s]["popup"] for i in self.sel_idx() for s in segs):
-                return                                             # thiếu popup: assign đã báo rồi
-        self.nb.select(self.tabs["run"])
-        self.run(True)
+    @staticmethod
+    def la_ghep(k, r):
+        """Dòng này là video do chính app ghép ra (theo tên file) thì không lấy làm nguồn nữa."""
+        return bool(VIDEO_GHEP[k].match(os.path.basename(r["video"])))
+
+    def tu_bang(self, k):
+        """Mọi video trong bảng dùng làm nguồn cho cửa sổ Trộn (mix) hoặc Kịch bản (kb), không phụ thuộc dòng đang chọn."""
+        return list(dict.fromkeys(r["video"] for r in self.rows if not self.la_ghep(k, r)))
+
+    def boc_thieu(self):
+        """Bốc popup và chữ cho dòng chưa có, dòng có rồi thì giữ nguyên. Trả về tên các phần đang bật mà kho chưa có popup."""
+        thieu = []
+        for s in (s for s in E.SEGS if self.seg_on(s)):
+            kho = [p["file"] for p in self.popups[s] if p.get("on", True)]
+            co = {p["file"] for p in self.popups[s]}
+            rows = [r for r in self.rows if r["segs"][s]["popup"] not in co]
+            if rows and not kho:
+                thieu.append(f"«{E.SEG_NAMES[s]}»")
+                continue
+            pop, chu = Deck(kho), {k: Deck(self.lines(s, k)) for k in E.KINDS}
+            for r in rows:
+                sg = r["segs"][s]
+                sg["popup"] = pop.next()
+                for k in E.KINDS:
+                    sg[k] = sg[k] or chu[k].next()
+        return thieu
 
     # ------------------------------------------------------------ trộn video
     def mix_vars(self):
@@ -2201,8 +2228,8 @@ class App(tk.Tk):
         w = self.mix_win = tk.Toplevel(self)
         w.title("Trộn video")
         w.transient(self)
-        w.geometry(f"{px(640)}x{px(610)}+{self.winfo_rootx() + 60}+{self.winfo_rooty() + 40}")
-        w.minsize(px(600), px(590))
+        w.geometry(f"{px(640)}x{px(640)}+{self.winfo_rootx() + 60}+{self.winfo_rooty() + 40}")
+        w.minsize(px(600), px(620))
         w.protocol("WM_DELETE_WINDOW", w.withdraw)                 # đang trộn mà đóng cửa sổ thì vẫn chạy tiếp
         mv = self.mix_vars()
         note(w, "Cắt video nguồn thành đoạn ngắn, bốc ngẫu nhiên rồi ghép thành video mới. Trộn xong, video tự vào bảng để chèn popup, logo, voice.").pack(fill="x", padx=14, pady=(12, 6))
@@ -2229,8 +2256,9 @@ class App(tk.Tk):
         ttk.Radiobutton(src, text="Thư mục", value="folder", variable=mv["mix_from"]).grid(row=0, column=0, sticky="w", padx=(0, 10))
         ttk.Entry(src, textvariable=mv["mix_dir"]).grid(row=0, column=1, sticky="we")
         ttk.Button(src, text="Chọn…", command=lambda: pick("mix_dir")).grid(row=0, column=2, padx=(6, 0))
-        ttk.Radiobutton(src, text="Video trong bảng (đang chọn dòng nào thì chỉ lấy dòng đó)", value="table",
-                        variable=mv["mix_from"]).grid(row=1, column=0, columnspan=3, sticky="w", pady=(4, 0))
+        self.rb_bang = ttk.Radiobutton(src, text=f"Tất cả video trong bảng ({len(self.tu_bang('mix'))})", value="table", variable=mv["mix_from"])
+        self.rb_bang.grid(row=1, column=0, columnspan=3, sticky="w", pady=(4, 0))
+        ttk.Checkbutton(src, text="Bỏ qua video chỉ có hình đứng yên", variable=mv["mix_yen"]).grid(row=2, column=0, columnspan=3, sticky="w", pady=(4, 0))
         line(0, "Số lượng", "mix_count", "video, mỗi video dài", "mix_len", "giây")
         line(1, "Mỗi đoạn dài", "từ", "mix_min", "đến", "mix_max", "giây")
         line(2, "Bỏ bớt ở nguồn", "đầu", "mix_head", "giây, cuối", "mix_tail", "giây (đoạn chào, logo cuối)")
@@ -2276,7 +2304,7 @@ class App(tk.Tk):
                     raise M.MixError("Thư mục lưu phải khác thư mục nguồn, nếu không lần sau sẽ trộn lại cả video đã trộn.")
                 paths = [os.path.join(d, fn) for fn in sorted(os.listdir(d)) if fn.lower().endswith(VIDEO_EXT)]
             else:
-                paths = [self.rows[i]["video"] for i in self.sel_idx() or range(len(self.rows))]
+                paths = self.tu_bang("mix")
             paths = list(dict.fromkeys(paths))
             if not paths:
                 raise M.MixError("Nguồn chưa có video nào.")
@@ -2304,10 +2332,13 @@ class App(tk.Tk):
                         audio[p] = bool(E.audio_kind(p)) if cfg["mix_audio"] else False
                     except Exception:                              # file hỏng thì bỏ qua, vẫn trộn các file còn lại
                         bad += 1
+                src, ghi = M.loc(src, cfg, stop)
+                if stop():
+                    raise E.Stopped()
                 pieces = M.cut(src, cfg)
                 videos = M.plan(pieces, cfg)
                 again = sum(map(len, videos)) / len(pieces)
-                info = f"Nguồn: {len(src)} video, {len(pieces)} đoạn."
+                info = f"Nguồn: {len(src)} video, {len(pieces)} đoạn. {ghi}".strip()
                 if bad:
                     info += f" Bỏ qua {bad} file không đọc được."
                 if again > 1:

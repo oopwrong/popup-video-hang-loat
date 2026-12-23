@@ -1,5 +1,5 @@
 """Thử app như người dùng bấm: thêm video, bốc chữ, sửa 1 video, xuất, trộn, lưu và mở lại. Dữ liệu để ở thư mục tạm."""
-import glob, os, shutil, subprocess, sys, tempfile, time
+import glob, os, shutil, subprocess, sys, tempfile, time; import faulthandler; faulthandler.dump_traceback_later(100, exit=True)      # kẹt quá 100 giây thì in ra đang đứng ở đâu
 GOC = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.join(GOC, "tool"))
 import app as A, engine as E, mixer as M
 from PIL import Image, ImageDraw

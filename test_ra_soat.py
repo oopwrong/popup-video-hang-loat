@@ -1,5 +1,5 @@
 """Thử các lỗi đã sửa ở đợt rà soát 23-12-2026. python test_ra_soat.py [1|2]: 1 = xuất video, sổ ghi, kịch bản; 2 = giao diện. Đặt TOOL_DIR để thử bản code khác."""
-import glob, os, shutil, subprocess, sys, tempfile, time, wave
+import glob, os, shutil, subprocess, sys, tempfile, time, wave; import faulthandler; faulthandler.dump_traceback_later(100, exit=True)      # kẹt quá 100 giây thì in ra đang đứng ở đâu
 GOC = os.path.dirname(os.path.abspath(__file__)); TOOL = os.environ.get("TOOL_DIR") or os.path.join(GOC, "tool"); sys.path.insert(0, TOOL)
 PHAN = sys.argv[1] if len(sys.argv) > 1 else "12"
 D = tempfile.mkdtemp(prefix="thu_rs_"); dat = hong = 0

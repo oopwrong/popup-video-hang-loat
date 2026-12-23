@@ -105,11 +105,12 @@ DEFAULT_CFG = {
     "voice_volume": 100, "voice_bg": 20, "voice_goc": TIENG_GOC[0], "voice_at": 0.0,
     "nhac_on": False, "nhac_path": "", "nhac_doc": 20, "nhac_vang": 60,
     "mix_from": "folder", "mix_dir": "", "mix_out": "", "mix_count": 10, "mix_len": 30.0, "mix_min": 3.0, "mix_max": 3.0,
-    "mix_head": 0.0, "mix_tail": 0.0, "mix_size": "Dọc 1080x1920", "mix_fit": "Cắt bớt cho đầy khung", "mix_audio": False,
-    "kb_text": "", "kb_from": "folder", "kb_dir": "", "kb_cach": "Chọn video dài khớp, thiếu thì tự ghép đoạn", "kb_du": 3.0,
+    "mix_head": 0.0, "mix_tail": 0.0, "mix_size": "Dọc 1080x1920", "mix_fit": "Cắt bớt cho đầy khung", "mix_audio": False, "mix_yen": True,
+    "kb_text": "", "kb_ghep": False, "kb_du": 3.0,
     "kb_min": 10.0, "kb_max": 60.0, "kb_lan": 1, "kb_xuat": False,
     "out": "", "workers": 2, "gpu": True, "skip": True,
 }
+YEN = 12                                                            # điểm ảnh lệch tới chừng này (thang 0-255) vẫn coi là đứng yên: nhiễu do nén
 VOICE_DUOI = 0.5                                                    # đọc xong còn chừa bấy nhiêu giây hình (dòng làm từ kịch bản)
 
 
@@ -355,6 +356,31 @@ def _probe_ffprobe(video):
     w, h = _rotated(int(st["width"]), int(st["height"]), rot)
     d, hinh = float(info["format"]["duration"]), float(st.get("duration") or 0)
     return w, h, min(d, hinh) if hinh > 0.1 else d            # tiếng dài hơn hình thì chỉ tính tới lúc hết hình
+
+
+_yen = {}
+
+
+def _khung_nho(vao, loc):
+    """Chạy ffmpeg ra các khung xám 48x48, trả về điểm ảnh lệch nhiều nhất so với khung đầu (None nếu có chưa tới 2 khung)."""
+    a = subprocess.run(["ffmpeg", "-v", "error", *vao, *loc, "-f", "rawvideo", "-"], stdin=subprocess.DEVNULL,
+                       stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, creationflags=NOWIN).stdout
+    n = 48 * 48
+    return max(abs(a[i] - a[i % n]) for i in range(n, len(a) // n * n)) if len(a) >= 2 * n else None
+
+
+def dung_yen(video, dai):
+    """True nếu video chỉ là một tấm hình đứng yên (kèm nhạc). Xem khung khoá trước cho nhanh; thấy giống nhau mới xem kỹ 5 khung rải đều."""
+    st = os.stat(video)
+    khoa = (video, st.st_mtime_ns, st.st_size)
+    if khoa not in _yen:
+        nho = "scale=48:48:flags=area,format=gray"
+        lech = _khung_nho(["-skip_frame", "nokey", "-t", "60", "-i", video], ["-an", "-vf", nho, "-fps_mode", "passthrough"])
+        if lech is None or lech <= YEN:
+            vao = [x for i in range(5) for x in ("-ss", f"{dai * (0.05 + 0.2 * i):.2f}", "-t", "0.2", "-i", video)]
+            lech = _khung_nho(vao, ["-filter_complex", "".join(f"[{i}:v:0]{nho}[k{i}];" for i in range(5)) + "[k0][k1][k2][k3][k4]vstack=5", "-frames:v", "1"])
+        _yen[khoa] = lech is not None and lech <= YEN
+    return _yen[khoa]
 
 
 def seg_window(cfg, seg, dur):
@@ -624,7 +650,7 @@ def _run_ffmpeg(cmd, stop):
 
 def frame_at(video, t):
     out = subprocess.run(["ffmpeg", "-v", "error", "-ss", str(t), "-i", video, "-frames:v", "1", "-f", "image2pipe",
-                          "-vcodec", "bmp", "-"], capture_output=True, creationflags=NOWIN, timeout=40).stdout
+                          "-vcodec", "bmp", "-"], stdin=subprocess.DEVNULL, capture_output=True, creationflags=NOWIN, timeout=40).stdout
     import io
     return Image.open(io.BytesIO(out)).convert("RGBA") if out else None
 

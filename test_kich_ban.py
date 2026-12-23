@@ -45,5 +45,24 @@ kt("ưu tiên video sát nhất", K.chon([12.0], [("a", 14.9), ("b", 12.4), ("c"
 u = [0] * 12; pc = [(f"v{i // 4}", i % 4 * 3.0, 3.0) for i in range(12)]; c = dict(E.DEFAULT_CFG, mix_count=1)
 v = [M.plan(pc, dict(c, mix_len=t), random.Random(1), used=u)[0] for t in (11.3, 14.2)]
 kt("ghép đoạn: đúng số giây, hai video không trùng đoạn khi còn đủ nguồn", [round(sum(f for _, _, f in x) / M.FPS, 1) for x in v] == [11.3, 14.2] and not {x[:2] for x in v[0]} & {x[:2] for x in v[1]})
-kt("cài đặt mặc định hợp lệ, cách ghép mặc định có trong danh sách", K.check(c) is None and E.DEFAULT_CFG["kb_cach"] in K.CACH)
+kt("cài đặt mặc định hợp lệ, mặc định không ghép thêm video", K.check(c) is None and E.DEFAULT_CFG["kb_ghep"] is False)
+# đọc tiết kiệm: 50 kịch bản, 29 video như máy người dùng. Phải gắn được nhiều bằng khi đọc hết, mà không đọc cái chắc chắn không vừa
+import voice as V
+VD = [8.1, 9.6, 12.9, 12.9, 13.1, 13.1, 14.4, 15.0, 15.1, 15.6, 16.6, 18.1, 19.4, 19.4, 21.2, 21.4, 21.4, 23.5, 23.6, 23.7, 24.2, 25.8, 27.0, 28.9, 29.5, 29.7, 31.4, 34.1, 45.5]
+VO = [10.4, 10.5, 10.7, 11.1, 11.2, 11.9, 12.0, 12.1, 12.1, 12.7, 13.3, 14.2, 15.1, 15.5, 16.3, 16.8, 17.2, 17.4, 18.2, 19.3, 19.7, 20.8, 27.1, 28.3, 28.6, 28.9, 29.1, 29.1, 29.6, 29.9, 30.6, 30.9, 31.0, 32.1, 32.8, 33.0, 37.6, 39.3, 39.4, 41.7, 42.0, 45.9, 46.1, 46.5, 46.9, 49.2, 49.2, 49.4, 50.9, 51.0]
+def thu(vo, vd, seed, co_san=(), **them):
+    r = random.Random(seed); vo = vo[:]; r.shuffle(vo); lech = [r.uniform(.92, 1.11) for _ in vo]; doc = []; cfg = dict(E.DEFAULT_CFG, voice_at=0.0, **them); bang = {}
+    V.clean, V.estimate = lambda t, n=False: t, lambda t, c: vo[int(t)] / lech[int(t)]; V.measured = lambda t, c: vo[int(t)] if int(t) in co_san else None
+    V.synth = lambda t, c, stop=None: (doc.append(int(t)), ("", vo[int(t)]))[1]; E.probe = lambda p: (0, 0, vd[int(p)]); K.M.loc = lambda src, c, stop: (src, "")
+    ra, h, ghi = K.lam(cfg, [str(i) for i in range(len(vo))], [str(i) for i in range(len(vd))], set(), "", "", lambda: False, lambda i, g, c, t: i is None or bang.update({i: (g, c, t)}))
+    het = sum(x is not None for x in K.chon([v + E.VOICE_DUOI for v in vo if cfg["kb_min"] - K.LECH <= v <= cfg["kb_max"] + K.LECH], [(str(i), d) for i, d in enumerate(vd)], cfg["kb_du"]))
+    dung = all(vo[i] + .47 <= vd[int(p)] <= vo[i] + .53 + cfg["kb_du"] for i, p in ra) and len({p for _, p in ra}) == len(ra); return ra, h, ghi, doc, bang, het, dung, vo
+K_ = [thu(VO, VD, s) for s in range(40)]
+kt("50 kịch bản, 29 video: gắn được nhiều bằng khi đọc hết, 40 thứ tự khác nhau", all(len(x[0]) >= x[5] - 1 and x[6] for x in K_) and sum(len(x[0]) == x[5] for x in K_) >= 34, f"đủ {sum(len(x[0]) == x[5] for x in K_)}/40, hụt nhiều nhất {max(x[5] - len(x[0]) for x in K_)}")
+kt("không đọc hết 50 cái, không đọc cái nào hai lần", all(len(set(x[3])) == len(x[3]) < 45 for x in K_), f"đọc {min(len(x[3]) for x in K_)}–{max(len(x[3]) for x in K_)} cái; {sum(sum(x[7][i] for i in x[3]) for x in K_) / 40:.0f}/{sum(VO):.0f} giây tiếng")
+x = K_[0]; kt("kịch bản dư ghi là bỏ, không tính là lỗi, có báo tổng số", x[1] == 0 and sum(b[2] == "bo" for b in x[4].values()) == 50 - len(x[0]) and f"Bỏ {50 - len(x[0])} kịch bản" in x[2], x[2])
+x = thu(VO, VD, 3, co_san=range(50)); kt("đã đọc sẵn cả 50 thì chia tối ưu", len(x[0]) == x[5], f"{len(x[0])}/{x[5]}")
+x = thu([12.0, 20.0], [12.6, 13.0, 13.5, 21.0, 22.0], 1, kb_lan=2); kt("ít kịch bản hơn video, cho gắn 2 lần: mỗi kịch bản vào 2 video khác nhau", len(x[0]) == 4 and sorted(i for i, _ in x[0]) == [0, 0, 1, 1] and x[6])
+x = thu([4.0, 80.0, 12.0], [12.6, 5.0, 81.0], 1); kt("kịch bản chắc chắn quá ngắn, quá dài thì báo đỏ mà không đọc", x[1] == 2 and [x[7][i] for i in x[3]] == [12.0] and len(x[0]) == 1)
+
 print(f"TỔNG: đạt {dat}, hỏng {hong}"); sys.exit(bool(hong))

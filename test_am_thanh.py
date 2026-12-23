@@ -1,6 +1,6 @@
 """Thử tiếng gốc, voice, nhạc nền. Mỗi thứ là một tông riêng (gốc 300 Hz, voice 900 Hz, nhạc 2500/3500 Hz) để đo được từng thứ trong video xuất ra.
 python test_am_thanh.py [1|2]   1: ghép tiếng; 2: bấm trên app"""
-import copy, glob, json, os, re, shutil, subprocess, sys, tempfile, time
+import copy, glob, json, os, re, shutil, subprocess, sys, tempfile, time; import faulthandler; faulthandler.dump_traceback_later(100, exit=True)      # kẹt quá 100 giây thì in ra đang đứng ở đâu
 GOC = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.join(GOC, "tool"))
 import numpy as np
 import app as A, engine as E, voice as V
