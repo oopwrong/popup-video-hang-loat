@@ -152,7 +152,7 @@ def render(clips, out, cfg, stop=None, audio=None):
             fh.writelines(f"file '{n}'\n" for n in names)
         E._run_ffmpeg(["ffmpeg", "-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", lst, "-map", "0", "-c:v", "copy",
                        "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", "-f", "mp4", part], stop)
-        os.replace(part, out)
+        E.doi_ten(part, out)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
         if os.path.isfile(part):

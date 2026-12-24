@@ -77,17 +77,17 @@ if "2" in PHAN:
         return [t] + [s for c in x.winfo_children() for s in chu(c)]
     def chay(): w.run(False); cho(lambda: not w.running); return [r["status"] for r in w.rows]
     kt("mở dữ liệu bản cũ đang đặt đọc tiêu đề: giờ chỉ đọc kịch bản", V.text_of(w.rows[3], w.cfg) == "" and V.text_of(w.rows[0], w.cfg) == "Lời đọc thử." and "voice_read" not in w.cfg and w.cfg["voice_goc"] == T[0])
-    ch = " | ".join(chu(w.tabs["voice"])); kt("tab Voice không còn ô đọc tiêu đề, có khối nhạc nền", "để trống nội dung" not in ch and "Chèn nhạc nền" in ch and "Âm lượng nhạc khi đang đọc" in ch)
+    ch = " | ".join(chu(w.tabs["content"]) + chu(w.tabs["set"])); kt("không còn ô đọc tiêu đề, có khối nhạc nền", "để trống nội dung" not in ch and "Chèn nhạc nền" in ch and "Âm lượng nhạc khi đang đọc" in ch)
     w.sv["seg_start_on"].set(False); s0 = chay(); o = [f"{D}/xuat/video {i}.mp4" for i in range(4)]; kt("xuất: video có lời thì tắt tiếng gốc, video không lời giữ nguyên", all(x.startswith("OK") for x in s0) and do(o[0], 6, 11)[300] < -70 and md5(o[3]) == md5(v), str(s0))
     w.sv["nhac_on"].set(True); w.update(); w.run(False); kt("bật nhạc mà chưa chọn bài thì nhắc", not w.running and "nhạc" in hop.pop())
     A.filedialog.askdirectory = lambda **k: D + "/nhac"; w._chon_nhac(A.filedialog.askdirectory()); cho(lambda: "Có 2 bài" in w.lbl_nhac.cget("text"), 3); kt("chọn thư mục thì báo số bài", "Có 2 bài" in w.lbl_nhac.cget("text"), w.lbl_nhac.cget("text"))
     s1 = chay(); b = [os.path.basename(r["nhac"]) for r in w.rows]; kt("4 video, 2 bài: chia đều mỗi bài 2 video, xuất lại hết", sorted(b) == ["a to.mp3"] * 2 + ["b nho ngan.mp3"] * 2 and all(x.startswith("OK") for x in s1), f"{b} {s1}")
     kt("đúng bài đã chia nằm trong video", all((do(o[i], 7, 10)[2500] > -40) == (b[i][0] == "a") and (do(o[i], 7, 10)[3500] > -40) == (b[i][0] == "b") for i in range(4)))
     kt("chạy lại thì bỏ qua hết, không đổi bài", all(x.startswith("bỏ qua") for x in chay()) and b == [os.path.basename(r["nhac"]) for r in w.rows]); w.sv["nhac_doc"].set("40"); w.update(); kt("đổi âm lượng nhạc thì tự xuất lại", all(x.startswith("OK") for x in chay()))
-    cho(lambda: "có nhạc nền" in w.lbl_sum.cget("text"), 2); kt("tab Xuất nhắc có nhạc nền", "có nhạc nền" in w.lbl_sum.cget("text")); w.tree.selection_set("1"); w.update(); w.try_voice(True); cho(lambda: phat, 20)
+    w.sang("run"); cho(lambda: "có nhạc nền" in w.lbl_sum.cget("text"), 2); kt("bước Xuất nhắc có nhạc nền", "có nhạc nền" in w.lbl_sum.cget("text")); w.tree.selection_set("1"); w.update(); w.try_voice(True); cho(lambda: phat, 20)
     kt("nghe thử voice cùng nhạc của đúng video đó", phat and b[1] in w.lbl_nghe.cget("text") and do(phat[0], 1, 4)[2500 if b[1][0] == "a" else 3500] > -45, w.lbl_nghe.cget("text")); kt("nút nghe bật lại", w.btn_nhac.instate(["!disabled"]) and w.btn_voice.instate(["!disabled"]))
     def keo(x): return [x] * (x.winfo_class() == "TScale") + [s for c in x.winfo_children() for s in keo(c)]
-    th = keo(w.tabs["voice"])[3]; bt = [r["nhac"].endswith("a to.mp3") for r in w.rows].index(True); muc = []
+    w.sang("set"); w.update(); th = (keo(w.tabs["content"]) + keo(w.tabs["set"]))[3]; bt = [r["nhac"].endswith("a to.mp3") for r in w.rows].index(True); muc = []
     for v in (40, 80, 200): th.set(v); w.update(); chay(); muc.append(do(o[bt], 1, 4)[2500])
     kt("kéo âm lượng nhạc 40, 80, 200%: video to lên đúng 6 và 8 dB", w.cfg["nhac_doc"] == 200 and abs(muc[1] - muc[0] - 6.02) < .4 and abs(muc[2] - muc[1] - 7.96) < 1, str(muc))
     n = len(phat); w._nghe_den = time.time() + 5; th.event_generate("<ButtonRelease-1>", x=5, y=5); cho(lambda: len(phat) > n, 10); kt("đang nghe thử mà kéo thì tự phát lại", len(phat) == n + 1); w._nghe_den = 0; th.event_generate("<ButtonRelease-1>", x=5, y=5); cho(lambda: False, .6); kt("không nghe thì kéo không tự phát", len(phat) == n + 1)

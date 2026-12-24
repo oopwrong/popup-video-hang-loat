@@ -177,7 +177,8 @@ def lam(cfg, kb, paths, da_dung, out_dir, stamp, stop, bao):
     chu = [V.clean(k, V.co_nhan(cfg)) for k in kb]
     uoc = [V.estimate(t, cfg) for t in chu]
     giay, hong, at, vach = {}, set(), max(0.0, float(cfg["voice_at"])), [0.0]
-    co = [x for x in src if _khoa(x[0]) not in da_dung]
+    nhanh = E.toc(cfg)                                             # video xuất ra ngắn / dài theo tốc độ: chọn theo số giây lúc xuất
+    co = [(p, d / nhanh) for p, d in src if _khoa(p) not in da_dung]
     vid = sorted((d, j) for j, (_, d) in enumerate(co))
     ngoai = f"BỎ QUA: voice ngoài khoảng {cfg['kb_min']:g}–{cfg['kb_max']:g} giây"
     may = cfg["voice_engine"] in AD.GIONG                          # giọng trên máy đọc lần lượt, giọng qua mạng đọc vài cái cùng lúc
@@ -274,7 +275,7 @@ def lam(cfg, kb, paths, da_dung, out_dir, stamp, stop, bao):
         ke = {}
         for k in thieu:
             try:
-                ke[k] = M.plan(pieces, dict(cfg, mix_len=viec[k][1], mix_count=1), used=used)[0]
+                ke[k] = M.plan(pieces, dict(cfg, mix_len=viec[k][1] * nhanh, mix_count=1), used=used)[0]
             except M.MixError as e:
                 noi[viec[k][0]].append(f"LỖI: {E.loi_chu(e)}")
                 bao(viec[k][0], giay[viec[k][0]], " + ".join(noi[viec[k][0]]), "err")
@@ -419,7 +420,7 @@ class CuaSo(tk.Toplevel):
         self.prog.pack(fill="x", pady=(8, 4))
         self.lbl = note(duoi, "", GD.CHU)
         self.lbl.pack(fill="x")
-        for x in ("voice_engine", "voice_style", "voice_rate", "voice_name", "voice_el_voice", "voice_at", "nhac_on", "nhac_path"):
+        for x in ("voice_engine", "voice_style", "voice_rate", "voice_name", "voice_el_voice", "voice_at", "nhac_on", "nhac_path", "tocdo_on", "tocdo"):
             app.sv[x].trace_add("write", lambda *a: self._hen_dem())
         for x in ("kb_min", "kb_max", "kb_ghep"):
             v[x].trace_add("write", lambda *a: self._hen_dem())
@@ -463,7 +464,7 @@ class CuaSo(tk.Toplevel):
             x.grid() if cfg["nhac_on"] else x.grid_remove()
         for x in self.fr_ghep:
             x.grid() if cfg["kb_ghep"] else x.grid_remove()
-        self.lbl_giong.configure(text=f"Giọng đọc: {self.ten_giong()}. Nhạc nền: {self.ten_nhac()}. Đổi giọng, nhạc ở tab Voice" + ("; độ dài mỗi đoạn, khung hình ở cửa sổ Trộn video." if cfg["kb_ghep"] else "."))
+        self.lbl_giong.configure(text=f"Giọng đọc: {self.ten_giong()}. Nhạc nền: {self.ten_nhac()}. " + (f"Tốc độ video {E.toc(cfg):g}x (bước Cài đặt). " if E.toc(cfg) != 1 else "") + "Đổi giọng ở bước Kịch bản, đổi nhạc ở bước Cài đặt" + ("; độ dài mỗi đoạn, khung hình ở cửa sổ Trộn video." if cfg["kb_ghep"] else "."))
         if self.app.running:
             return
         self.kb, self.file_ra = tach(self.t.get("1.0", "end")), {}
@@ -530,8 +531,7 @@ class CuaSo(tk.Toplevel):
             app.rows = [r for r in app.rows if id(r) not in bo]
             app.refresh_table(False)
         app._save_state()
-        app.stop_flag, app.running = False, True
-        app._run_buttons()
+        app.bat_dau("Đang đọc kịch bản…", "Đang đọc và gắn kịch bản vào video…", 1)
         for i in self.tree.get_children():
             self.tree.item(i, tags=(), values=(*self.tree.item(i, "values")[:3], ""))
         self.prog.configure(value=0)
@@ -555,6 +555,7 @@ class CuaSo(tk.Toplevel):
         if i is None:
             if giay is not None:
                 self.prog.configure(value=giay)
+                self.app.tien_do(giay, chu)
             return self.lbl.configure(text=chu, foreground=GD.CHU)
         if self.tree.exists(str(i)):
             c = list(self.tree.item(str(i), "values"))
@@ -586,7 +587,7 @@ class CuaSo(tk.Toplevel):
 
     def xong(self, ra, hong, loi, ghi):
         app = self.app
-        app.running = False
+        app.running, app.nut_ban = False, ""
         trong = {}                                                  # video trong bảng chưa có voice: gắn thẳng vào dòng đó
         for j, r in enumerate(app.rows):
             if not r.get("khop") and not r["voice"].strip():
@@ -621,10 +622,10 @@ class CuaSo(tk.Toplevel):
         if hong and not app.stop_flag:
             s += f"{hong} kịch bản chưa làm được, xem dòng đỏ ở bảng trên. "
         if thieu:
-            s += f"Phần {', '.join(thieu)} chưa có popup, thêm ở tab Popup rồi mới xuất được. "
+            s += f"Phần {', '.join(thieu)} chưa có popup, thêm ở bước Popup rồi mới xuất được. "
         tu_xuat = chon and not thieu and app.cfg["kb_xuat"] and not app.stop_flag
         if chon and not tu_xuat:
-            s += "Bước tiếp: tab Xuất, bấm «Chạy TẤT CẢ». Video có voice hay không đều được xuất, kèm popup và logo."
+            s += "Đóng cửa sổ này rồi bấm nút xanh ở dưới để đi tiếp. Video có voice hay không đều được xuất."
         self.prog.configure(value=1.0 if chon and not app.stop_flag else 0)
         self.lbl.configure(text=s, foreground=GD.DO if loi or hong or thieu else GD.XANH_CHU)
         app.log_line(f"Kịch bản: {s}")
@@ -632,4 +633,4 @@ class CuaSo(tk.Toplevel):
         app._run_buttons()
         if tu_xuat:
             app.nb.select(app.tabs["run"])
-            app.run(False)
+            app.run(False, app.phan_loai()[0])

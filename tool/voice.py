@@ -143,7 +143,7 @@ def synth(text, cfg, stop=None):
                     _to_wav(synth(text, dict(cfg, voice_rate=0), stop)[0], wav, rate, 44100)
                 else:
                     if not cfg["voice_el_voice"]:
-                        raise VoiceError("chưa chọn giọng ElevenLabs ở tab Voice")
+                        raise VoiceError("chưa chọn giọng ElevenLabs ở bước Kịch bản, phần Giọng đọc")
                     key, model = EL.load()["key"], EL.MODELS.get(cfg["voice_el_model"], next(iter(EL.MODELS.values())))[0]
                     _retry(lambda: EL.speak(key, cfg["voice_el_voice"], model, text, mp3), stop)
                     _to_wav(mp3, wav, 0, 44100)
@@ -166,7 +166,7 @@ def synth(text, cfg, stop=None):
             d = duration(wav)
             if d < 0.1:
                 raise VoiceError("giọng đọc tạo ra bị rỗng, hãy thử lại")
-            os.replace(wav, out)
+            E.doi_ten(wav, out)
             return out, d
         finally:
             for p in (mp3, wav):

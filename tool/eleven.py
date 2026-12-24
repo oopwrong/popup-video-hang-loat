@@ -79,7 +79,7 @@ def forget():
 # ---------------------------------------------------------------- gọi API
 def _call(key, path, body=None, timeout=90):
     if not key:
-        raise ElevenError("chưa nhập API key ElevenLabs ở tab 5 · Voice")
+        raise ElevenError("chưa nhập API key ElevenLabs ở bước Kịch bản, phần Giọng đọc")
     if not key.isascii() or not key.isprintable() or " " in key:
         raise ElevenError("API key có ký tự lạ, hãy copy lại")
     req = urllib.request.Request(API + path, data=json.dumps(body).encode("utf-8") if body is not None else None,

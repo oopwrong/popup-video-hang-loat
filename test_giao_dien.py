@@ -35,23 +35,25 @@ def cho(w, dk, s=60):
 
 
 w = cua_so(); w.update()
-kt("lúc trống có lời nhắc, tab Nội dung mở đầu tiên", w.lbl_empty.winfo_manager() == "place" and len(w.tabs) == 5 and "row" not in w.tabs)
+kt("lúc trống có lời nhắc, mở ở bước 1, đủ 5 bước đúng thứ tự", w.lbl_empty.winfo_manager() == "place" and list(w.tabs) == ["video", "content", "popup", "set", "run"] and w.buoc == "video")
 A.filedialog.askopenfilenames = lambda *a, **k: sorted(glob.glob(D + "/v*.mp4"))[:3]; w.add_files()
 A.filedialog.askopenfilenames = lambda *a, **k: sorted(glob.glob(D + "/p*.png")); w.add_popup()
 kt("thêm 3 video, 2 popup", len(w.rows) == 3 and len(w.pops) == 2 and not w.lbl_empty.winfo_manager())
 w.list_texts["title"].insert("1.0", "Tiêu đề một\nTiêu đề hai\nTiêu đề ba"); w.list_texts["desc"].insert("1.0", "Mô tả chung"); w.assign(False); w.update()
 kt("bốc chữ và popup cho cả 3", len({r["segs"]["start"]["title"] for r in w.rows}) == 3 and all(r["segs"]["start"]["popup"] for r in w.rows))
-hien = {}
-for k, f in w.tabs.items():
-    w.nb.select(f); cho(w, lambda: False, .3); hien[k] = bool(w.segbar.winfo_ismapped())
-kt("Đầu/Giữa/Cuối chỉ hiện ở Nội dung và Popup", hien == {"content": True, "popup": True, "set": False, "voice": False, "run": False}, str(hien))
+def nut_phan():
+    """Ở từng bước đang thấy những nút Đầu / Giữa / Cuối nào."""
+    ra = {}
+    for k in w.tabs: w.sang(k); cho(w, lambda: False, .25); ra[k] = "".join(s[0] for _, f, nut in w.phan for s, b in nut.items() if b.winfo_viewable())
+    return ra
+w.sv["td_cach"].set("tay"); w.update(); hien = nut_phan(); kt("chỉ chèn popup ở một phần thì không hiện nút Đầu/Giữa/Cuối cho rối", not any(hien.values()), str(hien))
 w.tree.selection_set("1"); w.update(); w.open_row(); w.update()
 w.t_title.delete("1.0", "end"); w.t_title.insert("1.0", "Chữ sửa tay"); w.update()
-kt("sửa chữ riêng 1 video, video khác không đổi", w.row_win.state() == "normal" and w.rows[1]["segs"]["start"]["title"] == "Chữ sửa tay" and w.rows[0]["segs"]["start"]["title"] != "Chữ sửa tay")
-w.tree.selection_set("2"); w.update(); kt("bấm video khác thì cửa sổ sửa đổi theo", "v3" in w.lbl_row.cget("text") and w.t_title.get("1.0", "end").strip() == w.rows[2]["segs"]["start"]["title"])
-w.row_win.withdraw(); cho(w, lambda: "v3" in str(w.tree.item("2")) and w.photo and not w._pending and not w.preview_job, 8)
+kt("sửa chữ riêng 1 video ngay ở bước Kịch bản, video khác không đổi", w.buoc == "content" and w.fr_dong.winfo_ismapped() and w.rows[1]["segs"]["start"]["title"] == "Chữ sửa tay" and w.rows[0]["segs"]["start"]["title"] != "Chữ sửa tay")
+w.tree.selection_set("2"); w.update(); kt("bấm video khác thì khung kịch bản đổi theo", "v3" in w.lbl_row.cget("text") and w.t_title.get("1.0", "end").strip() == w.rows[2]["segs"]["start"]["title"])
+cho(w, lambda: "v3" in str(w.tree.item("2")) and w.photo and not w._pending and not w.preview_job, 8)
 kt("xem trước hiện khung hình thật", (D + "/v3.mp4").replace("\\", "/") in {k[0].replace("\\", "/") for k, v in w.frames.items() if v is not None} and w.lbl_pv.cget("text") == "Xem trước")
-w.sv["logo_file"].set(D + "/logo.png"); w.sv["seg_end_on"].set(True); w.cur_seg.set("end"); w.on_seg_change()
+w.sv["logo_file"].set(D + "/logo.png"); w.sv["seg_end_on"].set(True); w.doi_phan(); hien = nut_phan(); kt("chèn ở hai phần thì bước Kịch bản và Popup có nút chọn phần, đúng hai phần đó", hien == {"video": "", "content": "sese", "popup": "se", "set": "", "run": ""}, str(hien)); w.sang("content"); w.cur_seg.set("end"); w.on_seg_change()
 A.filedialog.askopenfilenames = lambda *a, **k: [D + "/p1.png"]; w.add_popup(); w.assign(False); w.sv["gpu"].set(False)
 w.sv["voice_on"].set(True); w.tree.selection_set("1"); w.update(); w.t_voice.insert("1.0", "Chỉ còn 99k thôi."); w.update()
 w.nb.select(w.tabs["run"]); w.update(); kt("dòng nhắc trước khi xuất đúng", all(x in w.lbl_sum.cget("text") for x in ("3 video", "đầu, cuối", "có logo", "có giọng đọc")), w.lbl_sum.cget("text"))

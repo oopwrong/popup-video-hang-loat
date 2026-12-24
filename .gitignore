@@ -19,6 +19,9 @@ tool/project.json
 tool/fonts/
 tool/voice_cache/
 tool/eleven.json
+tool/claude.json
+tool/gemini.json
+tool/gemini_free.json
 tool/assets/
 danh_sach*.xlsx
 *.xlsx

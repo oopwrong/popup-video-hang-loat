@@ -88,7 +88,7 @@ if "2" in PHAN:
     def undo1(o):
         try: o.edit_undo()
         except A.tk.TclError: pass
-    def u1(): w.rows[1]["voice"] = "chữ của B"; w.nb.select(w.tabs["voice"]); r = undo(w.t_voice, "chữ của A", "", chon); return (r == "chữ của B" and w.rows[1]["voice"] == "chữ của B", r)
+    def u1(): w.rows[1]["voice"] = "chữ của B"; w.sang("content"); r = undo(w.t_voice, "chữ của A", "", chon); return (r == "chữ của B" and w.rows[1]["voice"] == "chữ của B", r)
     kt("Ctrl+Z ở ô nội dung đọc không lôi chữ của video khác", u1)
     def u2(): doi = lambda i: (w.cur_seg.set(E.SEGS[i]), w.on_seg_change()); w.lists["mid"]["title"] = "GIỮA"; r = undo(w.list_texts["title"], "ĐẦU", "", doi); doi(0); return (r == "GIỮA", r)
     kt("Ctrl+Z ở danh sách không lôi chữ của phần khác", u2)

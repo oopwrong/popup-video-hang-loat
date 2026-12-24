@@ -25,6 +25,15 @@ def net():
             K = 1.0
 
 
+def uu_tien():
+    """Cho luồng giao diện được chạy trước các luồng dựng video, để lúc máy xuất hết sức bấm nút vẫn ăn ngay.
+    Đừng hạ mức ưu tiên của ffmpeg thay cho cách này: máy đang bận việc khác thì ffmpeg gần như đứng hẳn."""
+    if WIN:
+        k = ctypes.WinDLL("kernel32")
+        k.GetCurrentThread.restype, k.SetThreadPriority.argtypes = ctypes.c_void_p, (ctypes.c_void_p, ctypes.c_int)
+        k.SetThreadPriority(k.GetCurrentThread(), 2)
+
+
 def _bo(w, h, r, nen, vien=None, day=1.0):
     """Hình chữ nhật bo góc, vẽ to gấp 4 rồi thu nhỏ cho mịn."""
     s = 4

@@ -1,8 +1,15 @@
 """Engine: dựng popup (PNG do người dùng thiết kế + chữ), logo và ghép vào video bằng ffmpeg."""
-import json, os, re, subprocess, sys, tempfile, threading, time
+import json, os, re, ssl, subprocess, sys, tempfile, threading, time
 from PIL import Image, ImageDraw, ImageFont
+import phong as P
 
 IS_WIN, IS_MAC = os.name == "nt", sys.platform == "darwin"
+if IS_MAC and not ssl.get_default_verify_paths().cafile:            # app đóng gói trên Mac không có sẵn chứng chỉ web: dùng bộ đi kèm edge-tts
+    try:
+        import certifi
+        os.environ["SSL_CERT_FILE"] = certifi.where()
+    except ImportError:
+        pass
 if getattr(sys, "frozen", False):
     BASE = os.path.dirname(os.path.abspath(sys.executable))
     _bundle = getattr(sys, "_MEIPASS", BASE)                 # nơi PyInstaller để ffmpeg đi kèm
@@ -101,6 +108,10 @@ DEFAULT_CFG = {
     "fade": 0.3,
     "logo_file": "", "logo_corner": "Trên phải", "logo_pct": 15, "logo_margin": 30, "logo_opacity": 100,
     "logo_fx": 0.8, "logo_fy": 0.03,
+    "stk_on": False, "stk_dir": "", "stk_lien": False, "stk_count": 5, "stk_dur": 1.5, "stk_pct": 14, "stk_opacity": 100, "stk_seed": 1,
+    "tocdo_on": False, "tocdo": 1.1,
+    "zoom_on": False, "zoom_pct": 8, "zoom_nen": "Nền mờ từ video",
+    "wm_on": False, "wm_file": "", "wm_count": 5, "wm_angle": 30, "wm_pct": 30, "wm_opacity": 20, "wm_xep": "So le khắp khung",
     "voice_on": False, "voice_engine": "adam", "voice_el_voice": "", "voice_el_model": "Flash v2.5 (tiết kiệm, 0.5 credit/ký tự)", "voice_name": "Nữ - Hoài My", "voice_style": VOICE_STYLE[0], "voice_rate": 0,
     "voice_volume": 100, "voice_bg": 20, "voice_goc": TIENG_GOC[0], "voice_at": 0.0,
     "nhac_on": False, "nhac_path": "", "nhac_doc": 20, "nhac_vang": 60,
@@ -108,6 +119,8 @@ DEFAULT_CFG = {
     "mix_head": 0.0, "mix_tail": 0.0, "mix_size": "Dọc 1080x1920", "mix_fit": "Cắt bớt cho đầy khung", "mix_audio": False, "mix_yen": True,
     "kb_text": "", "kb_ghep": False, "kb_du": 3.0,
     "kb_min": 10.0, "kb_max": 60.0, "kb_lan": 1, "kb_xuat": False,
+    "td_links": "", "td_sp": "", "td_tu": "", "td_mau": "", "td_dir": "", "td_model": "Gemini 3.1 Pro (trả phí)", "td_cach": "", "td_luon": False, "td_cu": False,
+    "drive_on": False, "drive_dir": "",
     "out": "", "workers": 2, "gpu": True, "skip": True,
 }
 YEN = 12                                                            # điểm ảnh lệch tới chừng này (thang 0-255) vẫn coi là đứng yên: nhiễu do nén
@@ -383,6 +396,31 @@ def dung_yen(video, dai):
     return _yen[khoa]
 
 
+TOC_NHO, TOC_TO = 0.5, 2.0
+
+
+def toc(cfg):
+    """Tốc độ video: 1 là để nguyên, 1.2 là nhanh gấp 1.2 lần. Video dài d giây xuất ra còn d / toc giây."""
+    return round(max(TOC_NHO, min(TOC_TO, float(cfg["tocdo"]))), 3) if cfg["tocdo_on"] else 1.0
+
+
+def toc_vua(cfg, dur, d):
+    """Tốc độ cho video dài dur giây có voice d giây: nhanh quá không đủ chỗ đọc thì giảm vừa đủ, thấp nhất là 1 (để nguyên)."""
+    k, at = toc(cfg), max(0.0, float(cfg["voice_at"]))
+    if k <= 1 or at + d <= dur / k + 0.05:
+        return k
+    return max(1.0, int(dur / (at + d + VOICE_DUOI) * 1000) / 1000)
+
+
+def _fps(video):
+    """Số khung hình mỗi giây của video, dạng ffmpeg hiểu; không rõ thì 30."""
+    err = subprocess.run(["ffmpeg", "-hide_banner", "-i", video], capture_output=True, stdin=subprocess.DEVNULL,
+                         creationflags=NOWIN).stderr.decode("utf-8", "ignore")
+    m = re.search(r"Video:.*?([\d.]+) fps", err)
+    f = float(m.group(1)) if m else 30.0
+    return {23.98: "24000/1001", 29.97: "30000/1001", 59.94: "60000/1001"}.get(f) or f"{f if 1 <= f <= 120 else 30:g}"
+
+
 def seg_window(cfg, seg, dur):
     d = float(cfg[f"seg_{seg}_dur"])
     if seg == "start":
@@ -436,10 +474,35 @@ def gpu_ok():
         return _gpu[0]
 
 
+def doi_ten(tam, dich, cho=4.0):
+    """Đổi tên file tạm thành file thật. Windows hay khoá file trong chốc lát (OneDrive, trình diệt virus), nên bị khoá thì đợi rồi thử lại."""
+    het = time.time() + cho
+    while True:
+        try:
+            return os.replace(tam, dich)
+        except PermissionError:
+            if time.time() > het:
+                raise
+            time.sleep(0.1)
+
+
+def dang_mo(p):
+    """File này đang mở ở chương trình khác (thường là trình xem video), nên không ghi đè lên được."""
+    try:
+        os.rename(p, p)
+    except FileNotFoundError:
+        return False
+    except OSError:
+        return True
+    return False
+
+
 def loi_chu(e):
     """Lời báo của một lỗi. Vài loại lỗi không kèm chữ nào, khi đó phải nói thay để người dùng không thấy «LỖI: » trống."""
     if isinstance(e, MemoryError):
         return "máy hết RAM trống, hãy tắt bớt app hoặc giảm số video chạy cùng lúc"
+    if isinstance(e, PermissionError) and e.filename:
+        return f"không ghi được file «{os.path.basename(str(e.filename2 or e.filename))}», có thể nó đang mở ở chương trình khác. Đóng lại rồi chạy tiếp"
     return str(e).strip() or {"EOFError": "file đang được ghi dở hoặc bị hỏng, hãy chạy lại", "TimeoutError": "chờ quá lâu không xong, hãy chạy lại"}.get(
         type(e).__name__, f"lỗi {type(e).__name__}, hãy chạy lại")
 
@@ -451,7 +514,7 @@ def loi_ffmpeg(err, gpu=False):
         return "LỖI: ổ lưu video đã đầy"
     dong = [re.sub(r"^(\[[^\]]*\]\s*)+", "", d).strip() for d in t.splitlines()]
     return "LỖI ffmpeg: " + (next((d for d in dong if d), "") or "không rõ lý do")[:200] + \
-        (" (thử bỏ tích «Dùng card đồ hoạ» ở tab Xuất)" if gpu and "nvenc" in t.lower() else "")
+        (" (thử bỏ tích «Dùng card đồ hoạ» ở bước Xuất)" if gpu and "nvenc" in t.lower() else "")
 
 
 def giu_goc(cfg, co_voice):
@@ -490,9 +553,10 @@ def nhac_gain(path):
         return _do_to[key]
 
 
-def audio_filter(voices, first, dur, cfg, base, nhac=None):
+def audio_filter(voices, first, dur, cfg, base, nhac=None, nhanh=1.0):
     """Bộ lọc trộn tiếng gốc, voice và nhạc nền thành [aout]. voices: [(wav, bắt đầu, số giây)], first: số thứ tự input của voice đầu tiên.
-    base: loại tiếng gốc (audio_kind), None thì bỏ tiếng gốc. nhac: (số thứ tự input, loại tiếng, số dB)."""
+    base: loại tiếng gốc (audio_kind), None thì bỏ tiếng gốc. nhac: (số thứ tự input, loại tiếng, số dB).
+    nhanh: tốc độ của tiếng gốc (giữ nguyên độ cao giọng); voice và nhạc không đổi tốc độ."""
     # mono phải chép thẳng ra 2 kênh bằng pan, để ffmpeg tự đổi thì tiếng nhỏ mất 3 dB
     mono = "pan=stereo|c0=c0|c1=c0,aformat=sample_fmts=fltp:channel_layouts=stereo"
     fmt = "aresample=48000," + mono
@@ -509,7 +573,7 @@ def audio_filter(voices, first, dur, cfg, base, nhac=None):
     if base:
         cut = 1 - max(0, min(100, cfg["voice_bg"])) / 100   # tiếng gốc nhỏ dần trước khi đọc, to dần khi đọc xong
         vol = f",volume='1-{cut:.3f}*{dang_doc([(a, a + d) for _, a, d in voices])}':eval=frame" if voices else ""
-        parts.append(f"[0:a:0]aresample=48000:async=1:first_pts=0,{kieu[base]}{vol}[abase]")
+        parts.append(f"[0:a:0]aresample=48000:async=1:first_pts=0,{kieu[base]}{_atempo(nhanh)}{vol}[abase]")
         tags.append("[abase]")
     for k, (_, a, _d) in enumerate(voices):
         parts.append(f"[{first + k}:a]{fmt},volume={max(0, min(300, cfg['voice_volume'])) / 100:.2f},"
@@ -527,6 +591,10 @@ def audio_filter(voices, first, dur, cfg, base, nhac=None):
     parts.append(f"{''.join(tags)}amix=inputs={len(tags)}:duration=longest:normalize=0,"
                  f"alimiter=limit=0.95:level=disabled,apad,atrim=0:{dur:.3f}[aout]")
     return parts
+
+
+def _atempo(nhanh):
+    return f",atempo={nhanh:g}" if nhanh != 1 else ""
 
 
 def nhac_input(path, dur):
@@ -564,13 +632,16 @@ def _trim_png(png, made):
     return cut, x, y
 
 
-def render(video, out, layers, logo_png, dur, fade, gpu, stop=None, voices=(), cfg=None, cat=False, nhac=None):
+def render(video, out, layers, logo_png, dur, fade, gpu, stop=None, voices=(), cfg=None, cat=False, nhac=None, khung=None, nhanh=1.0):
     """layers: [(png, start, end)]  logo_png: ảnh phủ cả video hoặc None.  stop(): trả True thì ngắt ngay.
     voices: [(wav, bắt đầu, số giây)], nhac: file nhạc nền; tiếng gốc giữ hay tắt theo cfg (giu_goc). Không có cả hai thì chép nguyên tiếng gốc.
-    cat: cắt video còn đúng dur giây.
+    cat: cắt video còn đúng dur giây.  khung: (rộng, cao) của video, có thì phóng to / thu nhỏ hình theo cfg.
+    nhanh: tốc độ video; dur và mọi mốc giây đều tính theo video SAU khi đổi tốc độ.
     Ghi ra file tạm, xong hẳn mới đổi tên -> không bao giờ để lại file .mp4 dở dang."""
     made, cmd = [], ["ffmpeg", "-y", "-v", "error", "-i", video]
-    parts, cur, n = [], "0:v", 0                                            # n: số ảnh đã đưa vào sau video
+    tua = [f"[0:v:0]setpts=PTS/{nhanh:g},fps={_fps(video)}:start_time=0[tv]"] if nhanh != 1 else []      # fps: giữ số khung mỗi giây như video gốc
+    zoom = P.loc(cfg, *khung, "tv" if tua else "0:v:0", "zv") if khung else []
+    parts, cur, n = [*tua, *zoom], "zv" if zoom else "tv" if tua else "0:v", 0                                            # n: số ảnh đã đưa vào sau video
     for png, s, e in layers:                                                # ảnh chỉ đọc 1 lần rồi lặp trong bộ nhớ
         cut = _trim_png(png, made)
         if not cut or e <= s:
@@ -599,10 +670,15 @@ def render(video, out, layers, logo_png, dur, fade, gpu, stop=None, voices=(), c
         if nhac:
             cmd += nhac_input(nhac, dur)
             nh = (1 + n + len(voices), audio_kind(nhac) or "stereo", nhac_gain(nhac))
-        parts += audio_filter(voices, 1 + n, dur, cfg, audio_kind(video) if goc else None, nh)
+        parts += audio_filter(voices, 1 + n, dur, cfg, audio_kind(video) if goc else None, nh, nhanh)
         amap, acodec = "[aout]", ["-c:a", "aac", "-b:a", "192k"]
     elif not goc:
         amap = None
+    elif nhanh != 1:                                                         # tiếng phải nhanh chậm theo hình nên không chép thẳng được
+        amap = "[aout]" if audio_kind(video) else None
+        if amap:
+            parts.append(f"[0:a:0]aresample=48000:async=1:first_pts=0{_atempo(nhanh)}[aout]")
+            acodec = ["-c:a", "aac", "-b:a", "192k"]
     elif not video.lower().endswith((".mp4", ".m4v")) and not (_tieng(video) or "aac").startswith(("aac", "mp3")):
         acodec = ["-c:a", "aac", "-b:a", "192k"]                             # tiếng PCM, WMA… không chép thẳng vào mp4 được
     cmd += ["-filter_complex", ";".join(parts)]
@@ -618,7 +694,7 @@ def render(video, out, layers, logo_png, dur, fade, gpu, stop=None, voices=(), c
     part = out + ".dangxuat"
     try:
         _run_ffmpeg(cmd + [part], stop)
-        os.replace(part, out)
+        doi_ten(part, out)
     finally:
         for p in made + [part]:
             if os.path.isfile(p):
