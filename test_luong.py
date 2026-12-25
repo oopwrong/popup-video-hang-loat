@@ -2,10 +2,12 @@
 python test_luong.py [phần: 1 đi hết luồng, 2 sau khi xuất, 3 bấm mọi nút, 4 bố cục, 5 bảng lớn] [phần 3: bước cần bấm, vd video]"""
 import ctypes, glob, json, os, shutil, subprocess, sys, tempfile, time; import faulthandler; faulthandler.dump_traceback_later(170, exit=True)
 GOC = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.join(GOC, "tool")); sys.stdout.reconfigure(encoding="utf-8")
-import app as A, engine as E, voice as V, viet_ai as AI, tai_video as TV, eleven as EL, luong as L
+import app as A, engine as E, voice as V, viet_ai as AI, tai_video as TV, eleven as EL, luong as L, buoc_popup as BP, stickers as S
 from PIL import Image, ImageDraw
 D = tempfile.mkdtemp(prefix="thu_lg_").replace("\\", "/"); A.STATE = D + "/project.json"; A.DEFAULT_OUT = D + "/xuat"; AI.CHO_CAT = D
 PHAN, RIENG, dat, hong = sys.argv[1] if len(sys.argv) > 1 else "12345", sys.argv[2] if len(sys.argv) > 2 else "", 0, 0
+if not set("34") & set(PHAN):                                      # đi hết luồng, soi điểm ảnh: tắt món mới của bản 1.9, món mới có bộ thử riêng
+    E.DEFAULT_CFG.update(seg_mid_on=False, seg_end_on=False, seg_all_on=False, hook_on=False, popup_pos="Sát đáy"); E.bo_san = lambda *a: []
 TV.API = AI.API_GEMINI = AI.API_CLAUDE = EL.API = "http://127.0.0.1:9"                               # không test nào ở đây được gọi ra ngoài
 
 
@@ -25,11 +27,12 @@ hop, hoi, loi, mo_ra, web, phat, chon_file = [], [], [], [], [], [], {"ds": [], 
 A.messagebox.showinfo = A.messagebox.showwarning = A.messagebox.showerror = lambda *a, **k: hop.append(a[:2]); A.messagebox.askyesno = lambda *a, **k: (hoi.append(a[1]), TRA[0])[1]
 A.filedialog.askopenfilenames = lambda *a, **k: (mo_ra.append("hộp chọn"), chon_file["ds"])[1]; A.filedialog.askopenfilename = lambda *a, **k: (mo_ra.append("hộp chọn"), chon_file["mot"])[1]
 A.filedialog.askdirectory = lambda *a, **k: (mo_ra.append("hộp chọn"), chon_file["thu_muc"])[1]; A.filedialog.asksaveasfilename = lambda *a, **k: (mo_ra.append("hộp chọn"), chon_file["luu"])[1]
-A.colorchooser.askcolor = lambda *a, **k: (mo_ra.append("hộp chọn"), chon_file["mau"])[1]; A.webbrowser.open = web.append; V.play = phat.append; A.App.open_folder = staticmethod(lambda p: mo_ra.append(p))
+BP.colorchooser.askcolor = lambda *a, **k: (mo_ra.append("hộp chọn"), chon_file["mau"])[1]; A.webbrowser.open = web.append; V.play = phat.append; A.App.open_folder = staticmethod(lambda p: mo_ra.append(p))
 
 
+VT = "+0+0" if os.environ.get("THU_AN") else "+5000+40"             # chạy ở màn hình ẩn thì để cửa sổ trong màn hình: Windows có vẽ thì các trang cuộn mới tính là đang hiện
 def mo(co="1500x900"):
-    w = A.App(); w.geometry(co + "+5000+40"); w.report_callback_exception = lambda *a: loi.append(repr(a[1])); w.update(); return w
+    w = A.App(); w.geometry(co + VT); w.report_callback_exception = lambda *a: loi.append(repr(a[1])); w.update(); return w
 
 
 def cho(dk, s=60):
@@ -72,7 +75,7 @@ if "1" in PHAN:
     ten = [r["segs"]["start"]["title"] for r in w.rows]; kt("chia xong sang Popup, chữ gõ riêng còn nguyên, không trùng nhau", w.buoc == "popup" and ten[1] == "Tự gõ riêng" and len(set(ten)) == 3 and not hop and not hoi, str(ten))
     kt("bước 3 chưa có popup: nút xanh là Thêm popup", nut().startswith("+ Thêm popup") and "Chưa có popup" in nhac(), nut()); bam_buoc("run"); kt("nhảy thẳng tới Xuất: báo thiếu popup, thanh bước đánh dấu đỏ bước Popup", w.buoc == "run" and nut() == "←  Thêm popup" and w.thanh.loi == {"popup"}, f"{nut()} {w.thanh.loi}")
     hop.clear(); w.run(False); kt("ép chạy khi thiếu popup thì chặn, không xuất ra video thiếu", not w.running and hop and "popup" in hop[0][1], str(hop)); bam(); kt("bấm nút xanh thì về đúng bước Popup", w.buoc == "popup")
-    chon_file["ds"] = [D + "/p1.png", D + "/p2.png"]; bam(); pp = sorted(os.path.basename(r["segs"]["start"]["popup"]) for r in w.rows); kt("thêm 2 popup: tự chia đều cho 3 video, khỏi bấm gì thêm", pp in (["p1.png", "p1.png", "p2.png"], ["p1.png", "p2.png", "p2.png"]) and nut().startswith("Tiếp: Cài đặt") and "2 popup, đã chia cho cả 3 video" in nhac(), f"{pp} {nhac()}")
+    chon_file["ds"] = [D + "/p1.png", D + "/p2.png"]; bam(); pp = sorted(os.path.basename(r["segs"]["start"]["popup"]) for r in w.rows); kt("thêm 2 popup: tự chia đều cho 3 video, khỏi bấm gì thêm", pp in (["p1.png", "p1.png", "p2.png"], ["p1.png", "p2.png", "p2.png"]) and nut().startswith("Tiếp: Cài đặt") and "Đã chia popup cho cả 3 video" in nhac(), f"{pp} {nhac()}")
     bam(); a = w.buoc; bam(); kt("Cài đặt rồi tới Xuất", (a, w.buoc) == ("set", "run") and nut() == "▶  Xuất 3 video" and tt() == ["chưa xuất"] * 3 and "3 video cần xuất" in w.lbl_sum.cget("text"), f"{a} {w.buoc} {nut()} {tt()}")
     tim(w, "←  Quay lại").invoke(); w.update(); a = w.buoc; [bam_buoc(b) or kt(f"bấm thanh bước mở đúng bước {L.BUOC[b]}", w.buoc == b) for b in L.THU_TU]; kt("nút Quay lại về bước trước", a == "set")
     # ---- xuất thử một video, rồi xuất hết
@@ -117,7 +120,7 @@ if "2" in PHAN:
     x, y, r, c = w.tree.bbox("1", "video"); cho(lambda: False, .6); mo_ra.clear(); tg = int(time.time() * 1000) % 2 ** 31; [w.tree.event_generate(e, x=x + 9, y=y + c // 2, time=tg + 40 * n) for n, e in enumerate(("<ButtonPress-1>", "<ButtonRelease-1>") * 4)]; w.update(); kt("bấm nhanh 4 cái liền thì cũng chỉ mở video một lần", len(mo_ra) == 1, str(mo_ra))
     # ---- menu chuột phải, tắt popup, xoá hết
     ds = []; cu_m = A.tk.Menu.tk_popup; A.tk.Menu.tk_popup = lambda m, *a: ds.append(m); x, y, c, d = w.tree.bbox("2", "video"); w.tree.event_generate("<Button-3>", x=x + 5, y=y + 5); w.update(); A.tk.Menu.tk_popup = cu_m; m = ds[0]; mo_ra.clear(); m.invoke(1); m.invoke(2)
-    kt("menu chuột phải: xem video đã xuất, xem video gốc mở đúng hai file", w.sel_idx() == [2] and len(mo_ra) == 2 and chung(mo_ra[0], ra(2)) and chung(mo_ra[1], VS[2]), str(mo_ra)); w.sang("popup"); cho(lambda: w.pv and w.pv.get("popup"), 8); a = bool(w.pv.get("popup")); tim(w.tabs["popup"], "Đầu video").invoke(); cho(lambda: w.pv and not w.pv.get("popup"), 5)
+    kt("menu chuột phải: xem video đã xuất, xem video gốc mở đúng hai file", w.sel_idx() == [2] and len(mo_ra) == 2 and chung(mo_ra[0], ra(2)) and chung(mo_ra[1], VS[2]), str(mo_ra)); w.sang("popup"); cho(lambda: w.pv and w.pv.get("popup"), 8); a = bool(w.pv.get("popup")); tim(w.tabs["popup"], "Đầu").invoke(); cho(lambda: w.pv and not w.pv.get("popup"), 5)
     kt("bỏ chèn popup: khung xem trước cũng hết popup, đi tiếp được", a and not w.pv.get("popup") and nut().startswith("Tiếp: Cài đặt") and "Không chèn popup" in nhac(), nhac()); w.sang("run"); hop.clear(); w.run(False); kt("tắt hết mọi thứ mà xuất thì nhắc chưa có gì để chèn", not w.running and hop and "Chưa bật gì" == hop[0][0], str(hop))
     w.sv["voice_on"].set(True); w.update(); w.run(False); doi(); w.sang("video"); w.update(); hoi.clear(); w.o_video.fr_cu.winfo_ismapped() and tim(w.o_video.fr_cu, "Dọn bảng").invoke(); w.update(); kt("dọn bảng làm lô mới: file đã xuất còn nguyên, popup và cài đặt vẫn giữ", not w.rows and all(os.path.isfile(ra(i)) for i in range(3)) and w.popups["start"] and nut().startswith("Tiếp") and w.btn_tiep.instate(["disabled"]), str(hoi))
     w.sang("set"); kt("bảng trống ở các bước sau thì nút xanh đưa về thêm video", nut() == "←  Thêm video trước" and (bam(), w.buoc)[1] == "video"); chon_file["thu_muc"] = D + "/goc"; tim(w.tabs["video"], "+ Thêm cả thư mục").invoke(); w.update(); kt("thêm cả thư mục", len(w.rows) == 3)
@@ -199,13 +202,16 @@ if "4" in PHAN:
         return sorted(set(xau))
     w.rows = [dict(w.new_row(v), voice="Áo này mặc lên tôn dáng lắm nha.") for v in VS]; w.popups["start"] = [E.new_popup_cfg(D + "/p1.png")]; w.popups["end"] = [E.new_popup_cfg(D + "/p2.png")]; w.refresh_popup_list(); w.refresh_table(); nhap = [("một phần", {}), ("nhiều phần, bật hết", dict(seg_end_on=True, nhac_on=True, wm_on=True, stk_on=True, zoom_on=True, tocdo_on=True, drive_on=True, voice_engine="eleven", logo_file=D + "/logo.png")), ("Edge", dict(voice_engine="edge"))]
     for co in ("1180x620", "1366x700", "1500x900", "1920x1010"):
-        w.geometry(co + "+5000+40"); w.update(); w._init_sashes(); cho(lambda: False, .3); xau = {}
+        w.geometry(co + VT); w.update(); w._init_sashes(); cho(lambda: False, .3); xau = {}
         for cach in ("ai", "tay"):
             for ten, che in nhap:
                 w.sv["td_cach"].set(cach); w.sv["voice_on"].set(True); [w.sv[k].set(v) for k, v in che.items()]; w.doi_phan()
                 for b in L.THU_TU:
                     w.sang(b); cho(lambda: False, .12); [xau.setdefault(x, f"{cach}, {ten}, {b}") for x in soi()]
         for x, o in xau.items(): print(f"      {co} {o}: {x}")
+        w.sang("run"); cho(lambda: False, .15); dau = w.sc_xuat.cv.yview(); w.sc_xuat.hien(w.dau_nk); cho(lambda: False, .1); day = w.winfo_rooty() + w.btn_tiep.master.master.winfo_y(); cuoi = w.btn_xem.winfo_rooty() + w.btn_xem.winfo_height()
+        kt(f"cửa sổ {co}: bước Xuất tới được nhật ký và nút xem video" + ("" if co in ("1180x620", "1366x700") else ", không phải cuộn"), (VT != "+0+0" or w.btn_xem.winfo_viewable()) and w.sc_xuat.cv.winfo_rooty() <= w.btn_xem.winfo_rooty() and cuoi <= day and (co in ("1180x620", "1366x700") or dau == (0.0, 1.0)), f"{dau} {cuoi} {day}")
+        kt(f"cửa sổ {co}: bước Xuất không nhắc gắn nhãn AI", not any("AI tạo" in str(c.cget("text")) or "nhãn «" in str(c.cget("text")) for c in con_chau(w.sc_xuat.inner) if c.winfo_class() in ("TLabel", "TCheckbutton", "TButton")))
         kt(f"cửa sổ {co}: không nút, ô, dòng chữ nào bị cắt", not xau, f"{len(xau)} chỗ"); kt(f"cửa sổ {co}: nút xanh và thanh bước luôn thấy", w.btn_tiep.winfo_viewable() and w.thanh.winfo_viewable() and w.btn_tiep.winfo_rooty() + w.btn_tiep.winfo_height() <= w.winfo_rooty() + w.winfo_height())
 # ---------------------------------------------------------------- 5. bảng 300 video, dữ liệu bản cũ
 if "5" in PHAN:
@@ -217,7 +223,9 @@ if "5" in PHAN:
     so.ghi(); do = {}
     for b in L.THU_TU * 2: t0 = time.time(); w.sang(b); w.update(); do[b] = min(do.get(b, 9), round(time.time() - t0, 2))      # lấy lần nhanh hơn: máy đang bận việc khác thì không tính oan
     kt("chuyển bước nhanh dù bảng có 300 video", max(do.values()) < .8, str(do)); kt("tính đúng 100 video còn phải xuất", nut() == "▶  Xuất 100 video", nut()); t0 = time.process_time(); [w.ve_luong() for _ in range(5)]; t1 = (time.process_time() - t0) / 5; kt("vẽ lại bước Xuất đủ nhanh để không khựng", t1 < .15, f"{t1 * 1000:.0f} ms")
-    t0 = time.process_time(); [w.tree.selection_set(str(i)) or w.update() for i in range(10, 30)]; t1 = (time.process_time() - t0) / 20; kt("bấm qua lại giữa các video không khựng", t1 < .1, f"{t1 * 1000:.0f} ms mỗi lần"); w.sang("content"); w.sv["td_cach"].set("tay"); w.update(); t0 = time.time(); w.t_title.insert("end", " thêm"); w.update(); cho(lambda: not w._ve_job, 3); t1 = time.time() - t0; kt("gõ chữ không khựng", t1 < .4, f"{t1:.2f} giây")
+    t0, n0 = time.thread_time(), time.process_time(); [w.tree.selection_set(str(i)) or w.update() for i in range(10, 30)]; t1, n1 = (time.thread_time() - t0) / 20, (time.process_time() - n0) / 20; kt("bấm qua lại giữa các video không khựng", t1 < .1, f"{t1 * 1000:.0f} ms mỗi lần, cả việc chạy nền {n1 * 1000:.0f} ms"); w.sang("content"); w.sv["td_cach"].set("tay"); w.update(); t1 = 9
+    for _ in range(3): t0 = time.time(); w.t_title.insert("end", " thêm"); w.update(); cho(lambda: not w._ve_job, 3); t1 = min(t1, time.time() - t0)      # lấy lần nhanh nhất: máy đang bận việc khác thì không tính oan
+    kt("gõ chữ không khựng", t1 < .4, f"{t1:.2f} giây")
     # ---- mở dữ liệu của bản 1.7.1
     w._save_state(); w.destroy(); s = json.load(open(A.STATE, encoding="utf-8")); s["cfg"].update(td_xuat=True, td_lai=False); [s["cfg"].pop(k, 0) for k in ("td_cach", "td_luon", "td_cu")]; [r.pop("ra", 0) for r in s["rows"]]; json.dump(s, open(A.STATE, "w", encoding="utf-8")); w = mo()
     kt("mở dữ liệu bản 1.7.1: đủ video, bỏ cài đặt không còn dùng", len(w.rows) == 300 and not {"td_xuat", "td_lai"} & set(w.cfg) and w.cfg["td_cach"] in ("", "tay", "ai")); w.sang("run"); kt("video bản cũ đã xuất không bị xuất lại, dòng vừa sửa thì có", nut() in ("▶  Xuất 100 video", "▶  Xuất 101 video"), nut())

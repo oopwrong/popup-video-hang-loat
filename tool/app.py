@@ -1,13 +1,16 @@
 """Popup Video Hàng Loạt - app giao diện (bản 2).
 Mở bằng: Mo_App.bat  (hoặc: python tool\\app.py)
 """
-import copy, filecmp, hashlib, json, math, os, queue, random, re, shutil, subprocess, sys, tempfile, threading, time, traceback, uuid, webbrowser
-import tkinter as tk
-from tkinter import ttk, filedialog, messagebox, colorchooser
-from concurrent.futures import ThreadPoolExecutor, as_completed
-from PIL import Image, ImageTk
+import copy, hashlib, json, os, queue, random, re, shutil, subprocess, sys, tempfile, threading, time, traceback, uuid, webbrowser
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import may_doc as MD
+if __name__ == "__main__" and sys.argv[1:2] == [MD.THAM_SO]:        # app tự mở thêm chính nó chỉ để đọc giọng: chạy luôn, khỏi nạp phần cửa sổ
+    MD.chay()
+import tkinter as tk
+from tkinter import ttk, filedialog, messagebox
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from PIL import Image, ImageTk
 import engine as E
 import voice as V
 import eleven as EL
@@ -22,43 +25,32 @@ import tu_dong as TD
 import luong as L
 import day_drive as D
 import giao_dien as GD
+import can_hinh as C
+import cau_hook as H
+import buoc_popup as BP
+import chinh_sach as CS
+import bang_soi as SO
+import doc_san as DS
 from phien_ban import VER
-from giao_dien import px
+from giao_dien import Primary, VScroll, group, nap_chu, note, px
+from tien_ich import Deck, doc_duoc_anh, file_id, image_size, so
 
 STATE = os.path.join(E.DATA_DIR, "project.json")
 VIDEO_EXT = (".mp4", ".mov", ".mkv", ".avi", ".webm", ".m4v")
 DEFAULT_OUT = (os.path.join(os.path.expanduser("~"), "Documents", "PopupVideo", "output")
                if getattr(sys, "frozen", False) else os.path.join(os.path.dirname(E.BASE), "output"))
+CHAM = "\u00a0\u00a0·  "                                            # dấu ngăn các mục: dính vào mục đứng trước để xuống hàng không nằm trơ ở đầu dòng
+IM_LAU = 3                                                          # cuối video im tiếng từ chừng này giây thì nhắc
 ROI = ("OK", "bỏ qua")                                               # trạng thái bắt đầu bằng các chữ này là đã xuất xong
 CAN_LAI, NOI_KHAC = "cần xuất lại", "OK trước đó"                     # NOI_KHAC: đã xuất, mà thư mục xuất đang chọn không có file đó
 COLS = [("video", "Video", 200), ("voice", "Voice", 50), ("status", "Trạng thái", 115), ("popup", "Popup", 150), ("title", "Tiêu đề (đầu)", 240),
-        ("desc", "Mô tả (đầu)", 160), ("mid", "Giữa", 55), ("end", "Cuối", 55)]
-SIDE_W = 300                                                     # cột điều khiển bên phải khung chỉnh popup
-POS_OPTS = ["Sát đáy", "Giữa khung", "Sát đỉnh", "Tự do"]
+        ("desc", "Mô tả (đầu)", 160), ("mid", "Giữa video", 150), ("end", "Cuối video", 150), ("all", "Suốt video", 110)]
 CORNER_OPTS = ["Trên phải", "Trên trái", "Dưới phải", "Dưới trái", "Tự do"]
-
-
-def hexcol(c):
-    return "#%02x%02x%02x" % tuple(int(v) for v in c[:3])
 
 
 def chu_tt(st):
     """Trạng thái cho người đọc: "OK" trong dữ liệu hiện thành "đã xuất"."""
     return "đã xuất" + st[2:] if st.startswith("OK") else st
-
-
-class Deck:
-    """Bốc ngẫu nhiên kiểu xáo bài: dùng hết cả danh sách rồi mới lặp lại."""
-    def __init__(self, items):
-        self.items, self.q = items, []
-
-    def next(self):
-        if not self.items:
-            return ""
-        if not self.q:
-            self.q = self.items[:]
-            random.shuffle(self.q)
-        return self.q.pop()
 
 
 def write_json(path, text):
@@ -109,22 +101,6 @@ def ghi_cua_so(app):
         fh.truncate()
         fh.write(b"%-20d" % int(app.frame(), 16))
         fh.flush()
-
-
-def so(t):
-    """Chữ trong ô -> số. Nhận cả 2,5 lẫn 2.5."""
-    v = float(str(t).strip().replace(",", "."))
-    if not math.isfinite(v):
-        raise ValueError(t)
-    return v
-
-
-def doc_duoc_anh(path):
-    try:
-        with Image.open(path):
-            return True
-    except (OSError, ValueError):
-        return False
 
 
 DUONG_DAN = ("logo_file", "wm_file", "stk_dir", "nhac_path", "mix_dir", "mix_out", "td_dir", "drive_dir")
@@ -193,7 +169,7 @@ class Exported:
 
     def add(self, name, row, sig):
         with self.lock:
-            self.d[name] = {"src": os.path.normcase(os.path.abspath(row["video"])), "ma": row["ma"], "sig": sig, **({"khop": 1} if row.get("khop") else {})}
+            self.d[name] = {"src": os.path.normcase(os.path.abspath(row["video"])), "ma": row["ma"], "sig": sig, "ban": 1, **({"khop": 1} if row.get("khop") else {})}
             self.ghi()
 
     def ghi(self):
@@ -204,30 +180,25 @@ class Exported:
             self.sot = True
 
 
-def file_id(path):
-    try:
-        st = os.stat(path)
-        return [path, st.st_size, int(st.st_mtime)]
-    except OSError:
-        return [path]
-
-
 def job_sig(row, segs, pmap, cfg):
     """Dấu vân tay của 1 lần xuất: đổi chữ, popup, logo, cài đặt hay file nguồn thì dấu này đổi theo."""
     doc = V.text_of(row, cfg) if cfg["voice_on"] else ""
     d = {"video": file_id(row["video"]), "logo": file_id(cfg["logo_file"]) if cfg["logo_file"] else "",
-         "cfg": {k: v for k, v in cfg.items() if k not in ("out", "workers", "gpu", "skip") and not k.startswith(("mix_", "kb_", "nhac_", "td_", "drive_"))
+         "cfg": {k: v for k, v in cfg.items() if k not in ("out", "workers", "gpu", "skip", "popup_cu", "popup_moi", "xem_vung", "seg_all_on", "hook_on") and not k.startswith(("mix_", "kb_", "nhac_", "td_", "drive_", "soi_"))
+                 and ("all" in segs or not k.startswith("all_"))
                  and (doc or not k.startswith("voice_"))                 # không đọc gì: đổi giọng, tốc độ không phải xuất lại
-                 and (cfg["stk_on"] or not k.startswith("stk_"))
+                 and (cfg["stk_on"] and (k != "stk_dir" or cfg["stk_bo"] == S.CUA_TOI) or not k.startswith("stk_"))
                  and (cfg["wm_on"] or not k.startswith("wm_"))
                  and (P.muc(cfg) or not k.startswith("zoom_"))
                  and (E.toc(cfg) != 1 or not k.startswith("tocdo"))}, "segs": {}}     # tắt biểu tượng, watermark, phóng, tốc độ: dấu giống hệt bản cũ
     if cfg["wm_on"]:
         d["wm"] = file_id(W.file_cua(cfg))
     if cfg["stk_on"]:
-        d["stk"] = [row.get("ma"), [file_id(p) for p in S.files(cfg)]]
+        d["stk"] = [row.get("ma"), S.BAN, [file_id(p) for p in S.files(cfg)] if cfg["stk_bo"] == S.CUA_TOI else ""]
     if doc:
         d["voice"] = doc
+        if cfg["hook_on"] and H.chu_hien(doc):
+            d["hook"] = H.BAN
         if row.get("khop"):
             d["khop"] = 1
     elif cfg["voice_goc"] == E.TIENG_GOC[1]:
@@ -235,107 +206,29 @@ def job_sig(row, segs, pmap, cfg):
     if cfg["nhac_on"]:
         d["nhac"] = [file_id(row.get("nhac") or ""), cfg["nhac_doc"], cfg["nhac_vang"]]
     for s in segs:
-        p = pmap[s].get(row["segs"][s]["popup"])
-        d["segs"][s] = [row["segs"][s], {k: v for k, v in p.items() if k != "on"} if p else None,
-                        [file_id(p["file"])] + [file_id(l["file"]) for l in p.get("logos", [])] if p else None]
+        sg = row["segs"][s]
+        p, rg = pmap[s].get(sg["popup"]), BP.BuocPopup.rieng_cua(sg)
+        san = p and p.get("san")                                    # popup có sẵn thì ghi tên: cài lại app, đường dẫn và ngày giờ file đổi mà hình vẫn thế
+        chu = {k: san if san and k == "popup" else sg[k] for k in ("popup", *E.KINDS)}
+        d["segs"][s] = [chu, {k: v for k, v in p.items() if k not in ("on", "ten") and not (san and k == "file")} if p else None,
+                        [[san, os.path.getsize(p["file"])] if san and os.path.isfile(p["file"]) else file_id(p["file"])] + [file_id(l["file"]) for l in p.get("logos", [])] if p else None]
+        if rg:
+            d["segs"][s].append({k: v for k, v in rg.items() if k != "popup"})
+        if p and E.cfg_cua(cfg, s)["popup_pos"] == E.TU_CAN:
+            d["can"] = C.BAN
     return hashlib.sha1(json.dumps(d, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
 
 
-class VScroll(ttk.Frame):
-    def __init__(self, parent, width=None):
-        super().__init__(parent)
-        self.cv = tk.Canvas(self, highlightthickness=0, **({"width": width} if width else {}))
-        sb = ttk.Scrollbar(self, orient="vertical", command=self.cv.yview)
-        self.inner = ttk.Frame(self.cv)
-        self.inner.bind("<Configure>", lambda e: self.cv.configure(scrollregion=self.cv.bbox("all")))
-        # phải có sẵn bề rộng: để tự co theo chữ thì dòng chú thích và khung co giãn qua lại mãi không dừng
-        self.win = self.cv.create_window((0, 0), window=self.inner, anchor="nw", width=width or px(560))
-        self.cv.bind("<Configure>", lambda e: self.cv.itemconfigure(self.win, width=e.width))
-        self.cv.configure(yscrollcommand=sb.set)
-        sb.pack(side="right", fill="y")
-        self.cv.pack(side="left", fill="both", expand=True)
-
-    def hien(self, w):
-        """Cuộn cho món này lên gần mép trên."""
-        self.update_idletasks()
-        y, cao = -px(8), self.inner.winfo_height()
-        while w is not self.inner:
-            y, w = y + w.winfo_y(), w.master
-        if cao > self.cv.winfo_height():
-            self.cv.yview_moveto(max(0, y) / cao)
-
-    @staticmethod
-    def on_wheel(e):
-        """Lăn chuột ở bất kỳ đâu trong vùng cuộn đều cuộn được (gắn 1 lần cho cả app)."""
-        w = e.widget
-        if not isinstance(w, tk.Misc):
-            return
-        if isinstance(w, (tk.Text, tk.Listbox, ttk.Treeview)) and w.yview() != (0.0, 1.0):
-            return                                                 # ô này tự cuộn nội dung của nó
-        while w is not None and not isinstance(w, VScroll):
-            w = w.master
-        if w is not None and w.cv.yview() != (0.0, 1.0):
-            w.cv.yview_scroll(int(-e.delta if E.IS_MAC else -e.delta / 120), "units")
-
-
-class PrimaryMac(tk.Label):
-    """Nút chính có màu trên Mac (nút thường của Mac không cho đổi màu)."""
-    BG, HOVER, OFF = "#0a8f4f", "#0b7a45", "#a9b8b0"
-
-    def __init__(self, parent, text, command):
-        super().__init__(parent, text=text, bg=self.BG, fg="white", font=("Segoe UI", 10, "bold"), padx=14, pady=5,
-                         cursor="hand2", takefocus=1, highlightthickness=1)
-        self.command, self.off = command, False
-        self.bind("<ButtonRelease-1>", lambda e: self.invoke() if 0 <= e.x < self.winfo_width() and 0 <= e.y < self.winfo_height() else None)
-        self.bind("<Return>", lambda e: self.invoke())
-        self.bind("<space>", lambda e: self.invoke())
-        self.bind("<Enter>", lambda e: self.off or self.configure(bg=self.HOVER))
-        self.bind("<Leave>", lambda e: self.off or self.configure(bg=self.BG))
-
-    def invoke(self):
-        if not self.off:
-            self.command()
-
-    def state(self, spec):
-        self.off = "disabled" in spec
-        self.configure(bg=self.OFF if self.off else self.BG, cursor="arrow" if self.off else "hand2")
-
-
-class PrimaryWin(ttk.Button):
-    """Nút chính màu xanh, bo góc như các nút khác."""
-    def __init__(self, parent, text, command):
-        super().__init__(parent, text=text, command=command, style="Chinh.TButton", cursor="hand2")
-
-
-Primary = PrimaryWin if GD.WIN else PrimaryMac
-
-
-def note(parent, text="", color=GD.MO, **kw):
-    """Dòng chữ tự xuống hàng theo độ rộng thật, không bị cắt. Nhớ pack(fill="x") hoặc grid(sticky="we")."""
-    lb = ttk.Label(parent, text=text, foreground=color, **kw)
-    lb.bind("<Configure>", lambda e: lb.configure(wraplength=max(60, e.width - 4)))
-    return lb
-
-
-def group(parent, text):
-    """Khối có viền và tiêu đề, gom những thứ liên quan vào một chỗ."""
-    return ttk.LabelFrame(parent, text=text, padding=(px(12), px(6), px(12), px(8)))
+def da_xuat(so, ten, row, segs, pmap, cfg, sig=None):
+    """File ten trong sổ vẫn đúng với dòng này, khỏi xuất lại. File do bản 1.8 về trước xuất thì chưa tính ngắt hơi ở chỗ xuống dòng, không vì thế mà bắt xuất lại."""
+    if so.is_done(ten, sig or job_sig(row, segs, pmap, cfg)):
+        return True
+    return "\n" in row["voice"] and not so.d.get(ten, {}).get("ban") and so.is_done(ten, job_sig(dict(row, voice=" ".join(row["voice"].split())), segs, pmap, cfg))
 
 
 class UI:
     """Mấy món giao diện dùng chung cho cửa sổ ở file khác."""
     note, group, Primary = staticmethod(note), staticmethod(group), Primary
-
-
-def image_size(path):
-    """(rộng, cao) hoặc None + báo lỗi nếu file không phải ảnh dùng được."""
-    try:
-        with Image.open(path) as im:
-            im.load()
-            return im.size
-    except Exception:
-        messagebox.showerror("Không mở được ảnh", f"{os.path.basename(path)} không phải file ảnh hợp lệ hoặc đã hỏng.\nHãy chọn file PNG khác.")
-        return None
 
 
 def fmt_time(s):
@@ -359,15 +252,7 @@ def don_tam(tuoi, *dau):
             pass
 
 
-def nap_chu(t, s):
-    """Thay chữ trong ô bằng code. Xoá luôn lịch sử hoàn tác, nếu không Ctrl+Z sẽ lôi chữ của video khác về."""
-    t.delete("1.0", "end")
-    t.insert("1.0", s)
-    t.edit_reset()
-    t.edit_modified(False)
-
-
-class App(tk.Tk):
+class App(BP.BuocPopup, tk.Tk):
     def __init__(self):
         GD.net()
         GD.uu_tien()
@@ -406,14 +291,22 @@ class App(tk.Tk):
         self.tam, self.cau, self.nhan = {}, {}, {}                 # trạng thái tạm theo mã dòng; câu báo kết quả của từng bước; nhãn ở bước Xuất theo mã dòng
         self.nut_ban, self._lenh, self._ve_job, self._so_cu, self.xem_sau = "", None, None, (None, None), None
         self._ap_undo, self._ap_msg, self.ap_chu = None, "", tk.BooleanVar(value=False)
-        self.cur_pop = None
-        self._loading = False
+        self.cur_pop = self._drag = self._pv_state = None
+        self._can_cu, self._can_hong = {}, set()                   # chỗ tự căn lần trước của từng video, và những lần căn bị lỗi
+        self.pham_chu, self.mau_gia, self.ky = tk.StringVar(value="video"), tk.BooleanVar(value=False), tk.BooleanVar(value=False)       # sửa chữ cho video này hay cho cả popup; đang chọn màu số giá; đang mở «Chỉnh kỹ hơn»
+        self._loading, self._dang_do, self.xem_hook = False, False, True                 # xem_hook: khung xem trước ở bước Kịch bản đang hiện câu hook hay popup
         os.makedirs(E.FONT_DIR, exist_ok=True)
         self._load_state()
+        BP.duong_san(self.popups, self.rows)
+        BP.nang_cap(self.popups, self.rows, self.cfg)
+        self.soi = SO.BangSoi(self)
+        self.doc_san, self._doc_job = DS.DocSan(lambda: self.q.put(("docsan",))), None
         self._build_ui()
         self.refresh_table(False)
         self.refresh_popup_list()
         self._chon_san()
+        if any(map(self.da_xuat, self.rows)):                      # bản app mới đổi bộ popup, hoặc cài đặt đã khác lần xuất trước: báo «cần xuất lại» ngay lúc mở
+            self._ghi_nhan([i for i in self.phan_loai()[0] if self.da_xuat(self.rows[i])], [])
         self.protocol("WM_DELETE_WINDOW", self._on_close)
         self.after(100, self._poll)
         self.after(120, self._init_sashes)
@@ -436,7 +329,11 @@ class App(tk.Tk):
             for s in E.SEGS:
                 self.popups[s] = pp.get(s, [])
                 self.lists[s].update(ls.get(s, {}))
-            self.cfg.update(st.get("cfg", {}))
+            cu = st.get("cfg", {})
+            if "seg_all_on" not in cu:                              # dự án của bản cũ: món mới thì tắt sẵn, để video đã xuất vẫn khớp với cài đặt
+                self.cfg.update(seg_mid_on=False, seg_end_on=False, seg_all_on=False, hook_on=False)
+            self.cfg.update(cu)
+            self.cfg.update(S.nang_cap(cu))
             for k in ("voice_read", "voice_mute", "td_xuat", "td_lai"):       # cài đặt của bản cũ, giờ không dùng nữa
                 self.cfg.pop(k, None)
         except Exception as e:
@@ -458,11 +355,13 @@ class App(tk.Tk):
         for s in E.SEGS:
             sg = dict(empty)
             sg.update({k: v for k, v in (segs.get(s) or {}).items() if k in empty and isinstance(v, str)})
-            fixed[s] = sg
+            rg = BP.doc_rieng((segs.get(s) or {}).get("rieng"))
+            fixed[s] = {**sg, "rieng": rg} if rg else sg
         voice = r.get("voice") or next((v["voice"] for v in segs.values() if isinstance(v, dict) and v.get("voice")), "")
         return {"video": r["video"], "ma": str(r.get("ma") or uuid.uuid4().hex[:12]), "status": str(r.get("status", "")), "voice": str(voice), "segs": fixed, **({"khop": True} if r.get("khop") else {}),
                 **{k: str(r[k]) for k in ("nhac", "ra") if r.get(k)},                 # ra: file đã xuất
-                **({"goc": {k: str(r["goc"].get(k, "")) for k in ("link", "dau", "chu")}} if isinstance(r.get("goc"), dict) else {})}
+                **({"goc": {k: str(r["goc"].get(k, "")) for k in ("link", "dau", "chu", "tin") if k != "tin" or r["goc"].get(k)}} if isinstance(r.get("goc"), dict) else {}),
+                **{k: [str(x) for x in r[k]] for k in ("hinh", "goi") if isinstance(r.get(k), list) and r[k]}}          # hinh: thứ đáng ngại AI thấy trong hình; goi: các phần app đã điền giúp chữ
 
     def _save_state(self):
         """Chỉ ghi khi có thay đổi. Trả về lỗi (nếu có) thay vì làm văng app."""
@@ -487,6 +386,7 @@ class App(tk.Tk):
         if self.running and not messagebox.askyesno("Đang chạy dở", f"{self.nut_ban or 'Đang chạy…'}\nThoát thì phần đang làm dở sẽ dừng, video đã xong vẫn giữ nguyên.\nVẫn thoát?"):
             return
         self.stop_flag = True                                      # ngắt ffmpeg và dọn file tạm trước khi thoát
+        self.doc_san.nghi()
         th = getattr(self, "_runner", None)
         if th:
             th.join(5)
@@ -580,6 +480,7 @@ class App(tk.Tk):
         self.tree.tag_configure("done", foreground=GD.XANH_CHU)
         self.tree.tag_configure("err", background="#fde8e8")
         self.tree.tag_configure("bad", foreground=GD.DO)
+        self.tree.tag_configure(CS.CAM, foreground=GD.DO)
         self.lbl_empty = ttk.Label(self.tree, text="Chưa có video nào\n\nDán link TikTok hoặc thêm video\ncó sẵn ở bước 1. Video", justify="center", foreground=GD.MO, background=GD.TRANG if GD.WIN else "")
         sb = ttk.Scrollbar(box, orient="vertical", command=self.tree.yview)
         hsb = ttk.Scrollbar(box, orient="horizontal", command=self.tree.xview)
@@ -614,7 +515,7 @@ class App(tk.Tk):
         main.add(right, minsize=px(260), stretch="always", width=380)
         self.lbl_pv = ttk.Label(right, text="Xem trước", font=("Segoe UI", 11, "bold"))
         self.lbl_pv.pack(pady=(8, 0))
-        note(right, "Kéo popup, logo để dời; kéo góc để đổi cỡ", anchor="center", justify="center").pack(fill="x", padx=6)
+        note(right, "Kéo để dời, kéo góc để đổi cỡ", anchor="center", justify="center").pack(fill="x", padx=6)
         self.canvas = tk.Label(right, bg="#1f252b", fg="#ffffff", font=("Segoe UI", 11), compound="center")
         self.canvas.pack(fill="both", expand=True, padx=6, pady=6)
         self.canvas.bind("<Configure>", lambda e: self.schedule_preview(150))
@@ -631,7 +532,7 @@ class App(tk.Tk):
     def _cot_vua(self, e):
         """Tên video, voice, trạng thái luôn nằm vừa bề ngang bảng; các cột còn lại kéo ngang mới thấy."""
         con = e.width - px(2) - self.tree.column("voice", "width")
-        ten = max(px(110), min(px(200), con - px(130)))
+        ten = max(px(98), min(px(200), con - px(142)))
         self.tree.column("video", width=ten)
         self.tree.column("status", width=max(px(115), con - ten))
 
@@ -685,8 +586,13 @@ class App(tk.Tk):
 
     def _tab_changed(self):
         self._chon_san()
-        if self._ed_dirty:
-            self._ed_refresh()
+        self.xem_hook = True                                       # mở bước Kịch bản thì xem câu hook trước
+        if not self.running:
+            self.sc_xuat.cv.yview_moveto(0)
+        if self.buoc in ("popup", "set", "run") and not self.running:
+            self.dien_giup()
+        if self._ed_dirty and self.buoc == "popup":
+            self.ve_popup()
         self.schedule_preview(100)
         self.update_voice_info()
         self._bad_note()
@@ -743,6 +649,19 @@ class App(tk.Tk):
             self.o_ai.ve()
         elif b == "run":
             self._summary(can)
+        if self._doc_job:
+            self.after_cancel(self._doc_job)
+        self._doc_job = self.after(1500, self._doc_san)            # người dùng ngừng tay một chút mới bắt đầu
+
+    def _doc_san(self):
+        """Qua bước Kịch bản rồi thì đọc sẵn lời thoại của các video sắp xuất, lúc bấm xuất khỏi phải chờ."""
+        self._doc_job = None
+        if self.running:                                           # đang xuất thì hàm run lo; đang tải, AI đang viết thì để yên
+            return
+        if self.buoc not in ("popup", "set", "run") or not DS.doc_duoc(self.cfg):
+            return self.doc_san.nghi()
+        rows = [r for r in self.rows if (not self.da_xuat(r) or self.nhan.get(r["ma"]) == CAN_LAI) and not self.soi.cam(r)]
+        self.doc_san.dat(V.chua_doc(rows, self.cfg), self.cfg, max(1, AD.CUNG_LUC - 1))
 
     def viec_tiep(self, b, can):
         """(chữ trên nút xanh, hàm, câu nhắc, màu chữ) của bước b. can: kết quả phan_loai, chỉ tính khi ở bước Xuất."""
@@ -754,31 +673,32 @@ class App(tk.Tk):
             return "←  Thêm video trước", lambda: self.sang("video"), "Chưa có video nào.", GD.DO
         thieu = self.thieu_popup()
         if b == "content":
-            cach = self.cfg["td_cach"]
-            if cach == "ai":
-                return self.o_ai.viec_tiep(sang)
-            if cach != "tay":
-                if all(map(self.co_chu, self.rows)):               # bảng làm từ bản cũ, chữ có đủ rồi thì khỏi bắt chọn
-                    return *sang, f"Cả {len(self.rows)} video đã có kịch bản. Muốn viết lại thì chọn «AI viết» hoặc «Tự thêm» ở trên.", GD.XANH_CHU
-                return sang[0], None, "Chọn «AI viết» hoặc «Tự thêm» ở trên.", GD.CHU
-            n = len(self.can_chia())
-            if n:
-                return f"Chia chữ cho {n} video rồi sang Popup  →", lambda: (self.chia_chu(self.can_chia()), self.sang("popup")), "Mỗi video nhận một tiêu đề, mô tả trong danh sách. Video đã có chữ thì giữ nguyên.", GD.CHU
-            khong = sum(not self.co_chu(r) for r in self.rows)
-            return (*sang, *((f"{khong} video chưa có chữ, sẽ chỉ có popup và logo. Muốn có chữ thì điền danh sách ở trên.", GD.CHU) if khong else (f"Cả {len(self.rows)} video đã có kịch bản.", GD.XANH_CHU)))
+            kq = self._viec_chu(sang)
+            return self.soi.viec(kq) if kq[1] is sang[1] else kq
         if b == "popup":
             if thieu:
-                nhieu = self.nhieu_phan()
-                return f"+ Thêm popup cho {E.SEG_NAMES[thieu[0]]}…" if nhieu else "+ Thêm popup…", lambda: self.them_popup_cho(thieu[0]), \
-                    (f"Phần {', '.join(f'«{E.SEG_NAMES[s]}»' for s in thieu)} chưa có popup. " if nhieu else "Chưa có popup. ") + "Thêm file PNG nền trong, hoặc bỏ tích phần đó nếu không dùng popup.", GD.DO
-            n = len({p["file"] for s in E.SEGS if self.seg_on(s) for p in self.popups[s] if p.get("on", True)})
-            return (*sang, *((f"{n} popup, đã chia cho cả {len(self.rows)} video.", GD.XANH_CHU) if any(map(self.seg_on, E.SEGS)) else ("Không chèn popup vào video.", GD.CHU)))
+                phan = f"Phần {', '.join(f'«{E.SEG_NAMES[s]}»' for s in thieu)} chưa có popup. " if self.nhieu_phan() else "Chưa có popup. "
+                if E.bo_san():
+                    return "Dùng bộ popup có sẵn", lambda: self.them_bo_san(thieu), phan + "Dùng bộ có sẵn, hoặc bấm «+ Thêm popup…» để thêm file của bạn.", GD.DO
+                return "+ Thêm popup…", lambda: self.them_popup_cho(thieu[0]), phan + "Thêm file PNG nền trong, hoặc bỏ tích phần đó nếu không dùng popup.", GD.DO
+            phan = [s for s in E.SEGS if self.seg_on(s)]
+            trong = [f"{BP.ten_phan(s)} {n}/{len(self.rows)} video" for s in phan if (n := sum(self.la_trong(r, s) for r in self.rows))]
+            return (*sang, *(("Không chèn popup vào video.", GD.CHU) if not phan else (f"Đã chia popup cho cả {len(self.rows)} video.", GD.XANH_CHU) if not trong else
+                             ("Chưa có chữ nên không hiện thẻ:  " + CHAM.join(trong), GD.CHU)))
         if b == "set":
             return (*sang, self.mo_ta(), GD.CHU)
         if thieu:
             return "←  Thêm popup", lambda: self.sang("popup"), f"Phần {', '.join(f'«{E.SEG_NAMES[s]}»' for s in thieu)} chưa có popup nên chưa xuất được.", GD.DO
         cau, (chua, doi), n = self.cau.get("run"), can, len(self.rows)
         o_dau = f"Video xuất ra nằm ở {os.path.normpath(self.cfg['out'].strip() or DEFAULT_OUT)}", GD.CHU
+        cam = {i for i in range(n) if self.tree.exists(str(i)) and self.tree.tag_has(CS.CAM, str(i))}
+        if cam:                                                    # còn từ bị cấm: giữ các video đó lại, chỉ xuất phần còn lại
+            can_lam = (chua or doi) if self.cfg["skip"] else range(n)
+            giu, con = [i for i in can_lam if i in cam], sum(i not in cam for i in can_lam)
+            loi = f"{len(giu)} video có từ TikTok cấm nên app giữ lại, chưa xuất." if giu else f"{len(cam)} video đã xuất có từ TikTok cấm, nên sửa rồi xuất lại trước khi đăng.", GD.DO
+            if con:
+                return f"▶  Xuất {con} video", lambda: self.run(False, list(can_lam)), *(cau or loi)
+            return f"Sửa {len(giu or cam)} video vướng quy định", self.soi.toi, *(cau or loi)
         if not self.cfg["skip"]:                                   # bỏ tích «Bỏ qua video đã xuất»: lúc nào cũng làm lại cả bảng
             return f"▶  Xuất {'' if chua else 'lại '}cả {n} video", lambda: self.run(False), *(cau or o_dau)
         if chua or len(doi) == n:
@@ -786,17 +706,32 @@ class App(tk.Tk):
                 *(cau if cau and cau[1] == GD.DO else o_dau)
         return "📂  Mở thư mục video đã xuất", self.mo_xuat, *(cau or ("Đã xuất xong hết. Bấm đúp vào video ở bảng để xem.", GD.XANH_CHU))
 
+    def _viec_chu(self, sang):
+        """Phần của viec_tiep cho bước Kịch bản, chưa tính chuyện soi quy định."""
+        cach = self.cfg["td_cach"]
+        if cach == "ai":
+            return self.o_ai.viec_tiep(sang)
+        if cach != "tay":
+            if all(map(self.co_chu, self.rows)):               # bảng làm từ bản cũ, chữ có đủ rồi thì khỏi bắt chọn
+                return *sang, f"Cả {len(self.rows)} video đã có kịch bản. Muốn viết lại thì chọn «AI viết» hoặc «Tự thêm» ở trên.", GD.XANH_CHU
+            return sang[0], None, "Chọn «AI viết» hoặc «Tự thêm» ở trên.", GD.CHU
+        n = len(self.can_chia())
+        if n:
+            return f"Chia chữ cho {n} video rồi sang Popup  →", lambda: (self.chia_chu(self.can_chia()), self.sang("popup")), "Mỗi video nhận một tiêu đề, mô tả trong danh sách. Video đã có chữ thì giữ nguyên.", GD.CHU
+        khong = sum(not self.co_chu(r) for r in self.rows)
+        return (*sang, *((f"{khong} video chưa có chữ, sẽ chỉ có popup và logo. Muốn có chữ thì điền danh sách ở trên.", GD.CHU) if khong else (f"Cả {len(self.rows)} video đã có kịch bản.", GD.XANH_CHU)))
+
     def tinh_trang(self, b, can):
         """(các bước đã xong, các bước đang vướng, dòng chữ nhỏ dưới tên bước) cho thanh bước ở trên cùng."""
         c, n, vt = self.cfg, len(self.rows), L.THU_TU.index(b)
-        co, xau, thieu = sum(map(self.co_chu, self.rows)), len(self.tree.tag_has("bad")), self.thieu_popup()
-        ra = n - len(can[0]) if can else sum(map(self.da_xuat, self.rows))
-        phan, kho = [s for s in E.SEGS if self.seg_on(s)], {p["file"] for s in E.SEGS if self.seg_on(s) for p in self.popups[s] if p.get("on", True)}
+        co, xau, cam, thieu = sum(map(self.co_chu, self.rows)), len(self.tree.tag_has("bad")), self.soi.dem(), self.thieu_popup()
+        ra = n - len(can[0]) if can else sum(self.da_xuat(r) and self.nhan.get(r["ma"]) != CAN_LAI for r in self.rows)
+        phan = [s for s in E.SEGS if self.seg_on(s)]
         bat = [t for t, dk in (("logo", c["logo_file"]), ("watermark", c["wm_on"]), ("biểu tượng", c["stk_on"]), ("nhạc nền", c["nhac_on"]), ("phóng hình", P.muc(c)), (f"tốc độ {E.toc(c):g}x", E.toc(c) != 1)) if dk]
-        phu = {"video": f"{n} video" if n else "chưa có video", "content": f"{xau} video chữ quá dài" if xau else f"{co}/{n} có kịch bản" if n else "", "popup": "không chèn popup" if not phan else "chưa có popup" if thieu == phan else f"thiếu ở {E.SEG_NAMES[thieu[0]]}" if thieu else f"{len(kho)} popup",
+        phu = {"video": f"{n} video" if n else "chưa có video", "content": f"{cam} video vướng quy định" if cam else f"{xau} video chữ quá dài" if xau else f"{co}/{n} có kịch bản" if n else "", "popup": "không chèn popup" if not phan else "chưa có popup" if thieu == phan else f"thiếu ở {E.SEG_NAMES[thieu[0]]}" if thieu else " · ".join(E.SEG_NAMES[s] if len(phan) == 1 else {"start": "đầu", "mid": "giữa", "end": "cuối", "all": "suốt video"}[s] for s in phan),
                "set": ", ".join(bat) or "mặc định", "run": f"{ra}/{n} đã xuất" if n else ""}
-        xong = [k for k, dk in (("video", n), ("content", n and co == n and not xau), ("popup", not thieu and (phan or vt > 2)), ("set", vt > 3 or ra), ("run", n and ra == n)) if dk]
-        return xong, [k for k, dk in (("content", xau), ("popup", thieu and vt > 2)) if dk], phu
+        xong = [k for k, dk in (("video", n), ("content", n and co == n and not xau and not cam), ("popup", n and not thieu and (phan or vt > 2)), ("set", n and (vt > 3 or ra)), ("run", n and ra == n)) if dk]
+        return xong, [k for k, dk in (("content", xau or cam), ("popup", thieu and vt > 2)) if dk], phu
 
     def lam_lo_moi(self):
         """Bỏ hết video cũ khỏi bảng để làm lô mới. Popup, giọng đọc, cài đặt giữ nguyên. Trả về True nếu đã bỏ."""
@@ -859,7 +794,7 @@ class App(tk.Tk):
         cho = ttk.Frame(cha)
         f = ttk.Frame(cho)
         ttk.Label(f, text=chu, font=("Segoe UI", 10, "bold")).pack(side="left", padx=(0, 8))
-        self.phan.append((cho, f, {s: ttk.Radiobutton(f, text=E.SEG_NAMES[s], value=s, variable=self.cur_seg, style="Phan.TRadiobutton", command=self.on_seg_change) for s in E.SEGS}))
+        self.phan.append((cho, f, {s: ttk.Radiobutton(f, text=BP.ten_phan(s), value=s, variable=self.cur_seg, style="Phan.TRadiobutton", command=self.on_seg_change) for s in E.SEGS}))
         return cho
 
     def nhieu_phan(self):
@@ -943,6 +878,7 @@ class App(tk.Tk):
             nap_chu(t, self.lists[self._shown_seg].get(ten, ""))
             t.grid(row=r + 1, column=c, columnspan=span, sticky="we", padx=(6 if c else 0, 6 if span == 1 and not c else 0))
             t.bind("<KeyRelease>", lambda e, k=ten: self._count_list(k))
+            self.soi.dat_mau(t)
             self.list_texts[ten], self.list_lbls[ten] = t, lbl
             self._count_list(ten)
         b = ttk.Frame(g)
@@ -962,7 +898,9 @@ class App(tk.Tk):
 
     def _count_list(self, k):
         n = len([l for l in self.list_texts[k].get("1.0", "end").splitlines() if l.strip()])
-        self.list_lbls[k].configure(text=f"{E.KIND_NAMES[k]}  ({n} dòng)" if n or k in ("title", "desc") else f"{E.KIND_NAMES[k]}  (để trống thì không hiện)")
+        cam = self.soi.to_ds(self.list_texts[k]) if n else 0
+        self.list_lbls[k].configure(text=f"{E.KIND_NAMES[k]}  ({n} dòng{f', {cam} dòng có từ bị cấm' if cam else ''})" if n or k in ("title", "desc") else f"{E.KIND_NAMES[k]}  (để trống thì không hiện)",
+                                    foreground=GD.DO if cam else GD.CHU)
         self.hen_ve()
 
     def lines(self, seg, k):
@@ -1014,6 +952,7 @@ class App(tk.Tk):
         ttk.Button(h, text="‹ Video trước", command=lambda: self.dong_ke(-1)).pack(side="right", padx=6)
         self.lbl_row = note(h, "", GD.XANH_CHU, font=("Segoe UI", 11, "bold"), width=1)
         self.lbl_row.pack(side="left", fill="x", expand=True)
+        self.soi.dong_tren(f)
 
         d = self.fr_doc = ttk.Frame(f)                               # lời đọc: chỉ hiện khi có chọn giọng
         dam = ("Segoe UI", 10, "bold")
@@ -1021,6 +960,14 @@ class App(tk.Tk):
         self.t_voice = tk.Text(d, height=5, width=20, wrap="word", font=("Segoe UI", 11), undo=True)
         self.t_voice.pack(fill="x")
         self.t_voice.bind("<<Modified>>", self._voice_modified)
+        self.t_voice.bind("<FocusIn>", lambda e: self.dat_xem_hook(True))
+        self.t_voice.tag_configure("hook", background=GD.VANG)
+        h = ttk.Frame(d)
+        h.pack(fill="x", pady=(4, 0))
+        ttk.Checkbutton(h, text="Hiện câu hook nổi trên hình", variable=self.sv["hook_on"], command=lambda: self.dat_xem_hook(True)).pack(side="right", padx=(8, 0), anchor="n")
+        self.lbl_hook = note(h, "", GD.CHU, width=1)
+        self.lbl_hook.pack(side="left", fill="x", expand=True)
+        self.ds_doc = self.soi.ds(d)
         self.lbl_vinfo = note(d, "", GD.CHU)
         self.lbl_vinfo.pack(fill="x", pady=(4, 0))
         self.lbl_vtip = note(d, "")
@@ -1043,6 +990,11 @@ class App(tk.Tk):
         self.lbl_d.pack(anchor="w", pady=(8, 2))
         self.t_desc = tk.Text(c, height=3, width=20, wrap="word", font=("Segoe UI", 11), undo=True)
         self.t_desc.pack(fill="x")
+        self.ds_chu = self.soi.ds(c)
+        for t in (self.t_voice, self.t_title, self.t_desc):
+            self.soi.dat_mau(t)
+        for t in (self.t_title, self.t_desc):
+            t.bind("<FocusIn>", lambda e: self.dat_xem_hook(False))
         self.rv = {"popup": tk.StringVar(), "date": tk.StringVar(), "source": tk.StringVar()}
         k = ttk.Frame(c)
         k.pack(fill="x", pady=(8, 0))
@@ -1101,10 +1053,10 @@ class App(tk.Tk):
         m.tk_popup(e.x_root, e.y_root)
 
     def pop_label(self, path):
-        for i, p in enumerate(self.pops):
-            if p["file"] == path:
-                return f"{i + 1}. {os.path.basename(path)}"
-        return ""
+        return next((t for t, p in zip(self.pop_labels(), self.pops) if p["file"] == path), "")
+
+    def pop_labels(self):
+        return [f"{i + 1}. {BP.ten_pop(p)}" for i, p in enumerate(self.pops)]
 
     @property
     def pops(self):
@@ -1118,6 +1070,7 @@ class App(tk.Tk):
         return None
 
     def on_seg_change(self):
+        self.xem_hook = False
         self._store_lists()
         self._shown_seg = self.cur_seg.get()
         self._show_lists()
@@ -1125,17 +1078,23 @@ class App(tk.Tk):
         self.refresh_popup_list()
         self.on_select()
 
-    def on_select(self, _=None):
-        idx = self.sel_idx()
-        self._loading = True
+    def nap_o_chu(self):
+        """Đưa chữ của video đang chọn vào các ô ở bước Kịch bản."""
+        self._loading, idx = True, self.sel_idx()
         if idx:
             sg = self.rows[idx[0]]["segs"][self.cur_seg.get()]
-            self.cb_rpopup["values"] = [f"{i + 1}. {os.path.basename(p['file'])}" for i, p in enumerate(self.pops)]
+            self.cb_rpopup["values"] = self.pop_labels()
             self.rv["popup"].set(self.pop_label(sg["popup"]))
             self.rv["date"].set(sg["date"])
             self.rv["source"].set(sg["source"])
             for t, k in ((self.t_title, "title"), (self.t_desc, "desc")):
                 nap_chu(t, sg[k])
+        self._loading = False
+
+    def on_select(self, _=None):
+        idx = self.sel_idx()
+        self.nap_o_chu()
+        self._loading = True
         self.lbl_row.configure(text=os.path.basename(self.rows[idx[0]]["video"]) if idx else "Chưa chọn video")
         nap_chu(self.t_voice, self.rows[idx[0]]["voice"] if idx else "")
         self._loading = False
@@ -1143,17 +1102,10 @@ class App(tk.Tk):
             self.hen_ve()
         self.update_voice_info()
         self.update_counters()
+        self.soi.ve()
         self._bad_note()
-        self._ed_refresh()
+        self.ve_popup()
         self.schedule_preview(120)
-
-    def _ed_refresh(self):
-        """Vẽ lại khung chỉnh popup; tab đang ẩn thì để dành tới lúc mở tab."""
-        if self.cur_pop is None or not getattr(self, "ed_canvas", None) or self.cur_pop >= len(self.pops):
-            return
-        self._ed_dirty = self.nb.select() != str(self.tabs["popup"])
-        if not self._ed_dirty:
-            self.ed_redraw()
 
     def _text_modified(self, e):
         if e.widget.edit_modified():
@@ -1169,8 +1121,8 @@ class App(tk.Tk):
         r = self.rows[idx[0]]
         sg = r["segs"][self.cur_seg.get()]
         cu, sel = dict(sg), self.rv["popup"].get()
-        for i, p in enumerate(self.pops):
-            if sel == f"{i + 1}. {os.path.basename(p['file'])}":
+        for t, p in zip(self.pop_labels(), self.pops):
+            if sel == t:
                 sg["popup"] = p["file"]
         sg["date"], sg["source"] = self.rv["date"].get(), self.rv["source"].get()
         sg["title"], sg["desc"] = self.t_title.get("1.0", "end").strip(), self.t_desc.get("1.0", "end").strip()
@@ -1178,6 +1130,7 @@ class App(tk.Tk):
             self.da_sua(r)
         self.update_row_view(idx[0])
         self.update_counters()
+        self.soi.ve()
         self.schedule_preview()
 
     def da_sua(self, r):
@@ -1186,23 +1139,42 @@ class App(tk.Tk):
             r["status"] = ""
         self.tam.pop(r["ma"], None)
         self.nhan.pop(r["ma"], None)
+        if self.file_ra(r):
+            self.nhan[r["ma"]] = CAN_LAI
 
     def update_counters(self):
-        idx = self.sel_idx()
+        """Dòng đếm ký tự trên ô Tiêu đề, Mô tả: đỏ khi chữ không vừa khung, nhắc rút gọn khi popup có sẵn đang phải thu chữ nhỏ lại."""
+        idx, s = self.sel_idx(), self.cur_seg.get()
+        p = self.pop_cua(self.rows[idx[0]], s) if idx else None
+        tran = E.khong_vua(p, self.rows[idx[0]]["segs"][s]) if p and os.path.isfile(p["file"]) else ()
         for lbl, k, t in ((self.lbl_t, "title", self.t_title), (self.lbl_d, "desc", self.t_desc)):
-            txt = E.KIND_NAMES[k]
-            colr = "black"
-            if idx:
-                sg = self.rows[idx[0]]["segs"][self.cur_seg.get()]
-                p = self.pop_by_path(sg["popup"])
-                n = len(t.get("1.0", "end").strip())
-                if p and os.path.isfile(p["file"]):
-                    z = p["zones"][k]
-                    cap = E.max_chars(z, z["min_size"])
-                    ok = E.fits(z, t.get("1.0", "end").strip())
-                    txt += f"   {n} ký tự  (tối đa ≈ {cap})" + ("" if ok else "  — QUÁ DÀI, sẽ tràn khung!")
-                    colr = GD.CHU if ok else GD.DO
-            lbl.configure(text=txt, foreground=colr)
+            txt, mau, n = E.KIND_NAMES[k], GD.CHU, len(t.get("1.0", "end").strip())
+            if p and os.path.isfile(p["file"]):
+                gon, nen = p.get("gian") and not p.get("cao"), TD.MAX_CHU[s][k]             # thẻ tự co theo chữ: không có giới hạn cứng, chỉ có độ dài nên dùng
+                txt += "   (thẻ này không có dòng mô tả)" if not p["zones"][k]["enabled"] else f"   {n} ký tự" + (f"  (gọn nhất là dưới {nen})" if gon else f"  (tối đa ≈ {E.max_chars(p['zones'][k], p['zones'][k]['min_size'])})")
+                if k in tran:
+                    txt, mau = txt + "  — QUÁ DÀI, sẽ tràn khung!", GD.DO
+                elif gon and p["zones"][k]["enabled"] and n > nen * 1.25:
+                    txt, mau = txt + "  — hơi dài, chữ sẽ nhỏ lại", GD.CAM
+            lbl.configure(text=txt, foreground=mau)
+
+    def dien_giup(self):
+        """Dòng đã có tiêu đề hay lời đọc mà phần Giữa, Cuối, Suốt video còn trống thì điền giúp từ chính chữ của dòng đó. Mỗi phần chỉ điền một lần, người dùng xoá đi thì thôi."""
+        n = 0
+        for r in self.rows:
+            segs = [s for s in E.SEGS[1:] if self.seg_on(s) and s not in r.get("goi", ()) and (self.pop_by_path(r["segs"][s]["popup"], s) or {}).get("san")]
+            if not segs or not self.co_chu(r):
+                continue
+            goi = TD.goi_y(r, segs)
+            r["goi"] = [*r.get("goi", ()), *segs]
+            for s, chu in goi.items():
+                r["segs"][s].update(chu)
+            if goi:
+                self.da_sua(r)
+                n += 1
+        if n:
+            self.refresh_table()
+            self.on_select()
 
     def reroll(self):
         idx = self.sel_idx()
@@ -1217,741 +1189,7 @@ class App(tk.Tk):
         self.update_row_view(idx[0])
         self.on_select()
 
-    # ---- bước 3: popup
-    def _tab_popup(self):
-        tab = self.tabs["popup"]
-        tren = ttk.Frame(tab)
-        tren.pack(side="top", fill="x", padx=10, pady=(8, 0))
-        k = ttk.Frame(tren)
-        k.pack(fill="x", pady=(0, 2))
-        ttk.Label(k, text="Chèn popup vào", font=("Segoe UI", 10, "bold")).pack(side="left", padx=(0, 12))
-        for s in E.SEGS:
-            ttk.Checkbutton(k, text=E.SEG_NAMES[s], variable=self.sv[f"seg_{s}_on"], command=self.doi_phan).pack(side="left", padx=(0, 16))
-        self.btn_chia = ttk.Button(k, text="🎲 Chia lại popup", command=self.chia_popup)
-        self.nut_phan(tren, "Đang chỉnh popup của phần:").pack(fill="x")
-        side = VScroll(tab, width=px(SIDE_W))                          # phải: điều khiển · trái: khung video tự co vừa màn hình
-        side.pack(side="right", fill="y")
-        lf = ttk.Frame(tab)
-        lf.pack(side="left", fill="both", expand=True)
-        note(lf, "Bấm vào popup, khung chữ hoặc logo để chọn. Kéo bên trong để dời, kéo góc hoặc cạnh để đổi cỡ.").pack(side="bottom", fill="x", padx=(8, 4), pady=(0, 4))
-        self.ed_host = ttk.Frame(lf, width=300, height=400)
-        self.ed_host.pack(fill="both", expand=True, padx=(8, 4), pady=6)
-        self.ed_host.pack_propagate(False)
-        self.ed_canvas = tk.Canvas(self.ed_host, width=300, height=400, bg="#6f7f8f", highlightthickness=0)
-        self.ed_canvas.place(relx=0.5, rely=0, anchor="n")
-        self.ed_canvas.bind("<Motion>", self._ed_motion)
-        self.ed_canvas.bind("<ButtonPress-1>", self._ed_press)
-        self.ed_canvas.bind("<B1-Motion>", self._ed_drag)
-        self.ed_canvas.bind("<ButtonRelease-1>", self._ed_release)
-        self._ed_job = None
-        self.ed_host.bind("<Configure>", self._ed_resized)
-
-        kho, chu, logo = (group(side.inner, t) for t in ("Kho popup", "Khung chữ trên popup", "Logo"))
-        for x in (kho, chu, logo):
-            x.pack(fill="x", padx=(4, 6), pady=(4, 6))
-        bar = ttk.Frame(kho)
-        bar.pack(fill="x")
-        ttk.Button(bar, text="+ Thêm popup…", command=self.add_popup).pack(side="left")
-        ttk.Button(bar, text="Xoá popup", command=self.del_popup).pack(side="left", padx=6)
-        self.pop_list = tk.Listbox(kho, height=4, exportselection=False)
-        self.pop_list.pack(fill="x", pady=6)
-        self.pop_list.bind("<<ListboxSelect>>", lambda e: self.select_popup())
-        self.pop_on = tk.BooleanVar(value=True)
-        ttk.Checkbutton(kho, text="Dùng popup này khi chia cho video", variable=self.pop_on, command=self._pop_on_changed).pack(anchor="w")
-        note(kho, "File PNG nền trong, rộng 1080px, cao 700-900px.").pack(fill="x", pady=(4, 2))
-        ttk.Button(kho, text="Lưu file mẫu để thiết kế…", command=self.save_guide).pack(anchor="w")
-        zb = ttk.Frame(chu)
-        zb.pack(fill="x")
-        self.ed_zone = tk.StringVar(value="title")
-        for n, k in enumerate(E.KINDS):
-            ttk.Radiobutton(zb, text=E.KIND_NAMES[k], value=k, variable=self.ed_zone,
-                            command=self.on_zone_radio).grid(row=n // 2, column=n % 2, sticky="w", padx=(0, 14))
-        self.zone_frame = ttk.Frame(chu)
-        self.zone_frame.pack(fill="x", pady=(4, 0))
-        self.logo_frame = ttk.Frame(logo)
-        self.logo_frame.pack(fill="x")
-        self.sel = ("zone", "title")
-        self._logo_ph = {}
-        self._drag = None
-        self.ed_photo = None
-
-    def _ed_resized(self, e):
-        if self._ed_job:
-            self.after_cancel(self._ed_job)
-        self._ed_job = self.after(60, self._ed_refit)
-
-    def _ed_refit(self):
-        self._ed_job = None
-        if self.cur_pop is None or self.cur_pop < len(self.pops):
-            self.ed_redraw()
-
-    def refresh_popup_list(self):
-        self.pop_list.delete(0, "end")
-        for i, p in enumerate(self.pops):
-            self.pop_list.insert("end", f"{i + 1}. {os.path.basename(p['file'])}" + ("" if p.get("on", True) else "  (tắt)"))
-        if self.pops:
-            i = self.cur_pop if self.cur_pop is not None and self.cur_pop < len(self.pops) else 0
-            self.pop_list.selection_set(i)
-            self.select_popup()
-        else:
-            self.cur_pop = None
-            self.sel = ("zone", "title")
-            self.ed_redraw()
-            for w in self.zone_frame.winfo_children():
-                w.destroy()
-            self.zone_frame.configure(height=1)                   # khung rỗng không tự co lại
-            self.refresh_logo_panel()
-
-    def add_popup(self):
-        trung, dau = None, len(self.pops)
-        for p in filedialog.askopenfilenames(title="Chọn file popup (PNG)", filetypes=[("PNG", "*.png")]):
-            cu = next((i for i, q in enumerate(self.pops) if os.path.normcase(os.path.abspath(q["file"])) == os.path.normcase(os.path.abspath(p))), None)
-            if cu is not None:                                     # đã có rồi: mở popup đó ra, không thêm bản thứ hai
-                trung = cu
-                continue
-            size = image_size(p)
-            if not size:
-                continue
-            w = size[0]
-            if w != E.STD_POPUP_W:
-                messagebox.showwarning("Khác kích thước chuẩn", f"{os.path.basename(p)} rộng {w}px (chuẩn {E.STD_POPUP_W}px).\n"
-                                       "Vẫn dùng được nhưng nên thiết kế đúng 1080px để chữ/khung chính xác.")
-            self.pops.append(E.new_popup_cfg(p))
-        self.cur_pop = trung if trung is not None and len(self.pops) == dau else len(self.pops) - 1 if self.pops else None
-        if len(self.pops) > dau and not self.seg_on(self.cur_seg.get()):       # đang tắt hết các phần mà thêm popup thì bật phần đó lên
-            self.sv[f"seg_{self.cur_seg.get()}_on"].set(True)
-            self.ve_phan()
-        self.refresh_popup_list()
-        self.refresh_table()                                       # chia popup mới cho các video chưa có
-        self.on_select()
-
-    def them_popup_cho(self, seg):
-        if self.cur_seg.get() != seg:
-            self.cur_seg.set(seg)
-            self.on_seg_change()
-        self.add_popup()
-
-    def gan_popup(self, lai=False):
-        """Gắn popup cho dòng chưa có, chia đều các popup đang dùng. lai=True: chia lại từ đầu cho mọi dòng."""
-        for s in (s for s in E.SEGS if self.seg_on(s)):
-            kho, co = [p["file"] for p in self.popups[s] if p.get("on", True)], {p["file"] for p in self.popups[s]}
-            bo = Deck(kho)
-            for r in self.rows:
-                if kho and (lai or r["segs"][s]["popup"] not in co):
-                    r["segs"][s]["popup"] = bo.next()
-
-    def chia_popup(self):
-        dang = lambda: [r["segs"][s]["popup"] for r in self.rows for s in E.SEGS]
-        cu = dang()
-        for _ in range(8):                                         # ít video thì bốc lại hay ra y như cũ, nhìn tưởng nút hỏng
-            self.gan_popup(True)
-            if dang() != cu:
-                break
-        self.refresh_table()
-        self.on_select()
-
-    def thieu_popup(self):
-        """Các phần đang bật mà chưa có popup để dùng."""
-        ra = []
-        for s in E.SEGS:
-            if self.seg_on(s) and not any(p.get("on", True) for p in self.popups[s]):
-                co = {p["file"] for p in self.popups[s]}
-                if not self.rows or any(r["segs"][s]["popup"] not in co for r in self.rows):
-                    ra.append(s)
-        return ra
-
-    def del_popup(self):
-        if self.cur_pop is None:
-            return
-        gone = self.pops.pop(self.cur_pop)["file"]
-        seg = self.cur_seg.get()
-        for r in self.rows:
-            if r["segs"][seg]["popup"] == gone:
-                r["segs"][seg]["popup"] = ""
-        self.cur_pop = None
-        self.refresh_popup_list()
-        self.refresh_table()
-        self.on_select()
-
-    def save_guide(self):
-        p = filedialog.asksaveasfilename(defaultextension=".png", initialfile="popup_chuan_1080x800.png", filetypes=[("PNG", "*.png")])
-        if p:
-            E.make_guide_png(p)
-            messagebox.showinfo("Đã lưu", "Mở file này trong Photoshop/Figma/Canva, xoá nền xanh và khung gợi ý rồi vẽ popup của bạn trên đúng kích thước đó.")
-
-    def _pop_on_changed(self):
-        if self.cur_pop is not None:
-            self.pops[self.cur_pop]["on"] = self.pop_on.get()
-            self.refresh_popup_list()
-            self.refresh_table()
-
-    def select_popup(self):
-        sel = self.pop_list.curselection()
-        if not sel:
-            return
-        self.cur_pop = sel[0]
-        self.pop_on.set(self.pops[self.cur_pop].get("on", True))
-        self.sel = ("zone", self.ed_zone.get())
-        self.ed_redraw()
-        self.build_zone_panel()
-        self.refresh_logo_panel()
-        self.schedule_preview()
-
-    def on_zone_radio(self):
-        if self.cur_pop is not None and not self.zone()["enabled"]:
-            self.zone()["enabled"] = True                  # chọn khung đang tắt (Ngày đăng/Nguồn) -> bật luôn để kéo được
-            self.after_zone_change()
-        self.sel = ("zone", self.ed_zone.get())
-        self.build_zone_panel()
-        self.refresh_logo_panel()
-
-    def zone(self):
-        return self.pops[self.cur_pop]["zones"][self.ed_zone.get()]
-
-    def ed_image(self):
-        return self._img(self.pops[self.cur_pop]["file"])
-
-    # ---------------- khung chỉnh = KHUNG VIDEO: kéo thả popup, khung chữ, logo ngay trên video
-    ZONE_COLORS = {"title": "#ffd400", "desc": "#00dcff", "date": "#ff78c8", "source": "#a0ff78"}
-    HANDLE_PX = 9
-    LOCK = ("popup", "glogo", "logo")                      # các vật đổi cỡ giữ tỉ lệ (chỉ kéo góc)
-
-    def ed_base_frame(self):
-        """Khung hình video của dòng đang chọn (nếu có)."""
-        idx = self.sel_idx()
-        if not idx:
-            return None
-        r = self.rows[idx[0]]
-        m = self.video_meta(r["video"])
-        if not m:
-            return None
-        t = round(E.frame_time(self.cfg, self.cur_seg.get(), self.row_dur(r, m[2])) * self.row_toc(r, m[2]), 2)     # giây trong video gốc
-        im, dau = self.get_frame(r["video"], t), (r["video"], t, P.muc(self.cfg), self.cfg["zoom_nen"])
-        if not dau[2]:
-            return im
-        if self._zoom_nho[0] != dau or self._zoom_nho[1] is not im:  # giữ bản đã phóng để kéo popup không bị giật
-            self._zoom_nho = (dau, im, P.anh(im, self.cfg))
-        return self._zoom_nho[2]
-
-    def ed_geo(self):
-        """Hình học của khung chỉnh: sc = px canvas / px video; pr = vị trí popup trên video; k = popup → video."""
-        base, idx = self.ed_base_frame(), self.sel_idx()
-        m = self.meta.get(self.rows[idx[0]]["video"]) if idx else None
-        vw, vh = base.size if base else m[:2] if m else (720, 1280)
-        hw, hh = self.ed_host.winfo_width(), self.ed_host.winfo_height()
-        if hw < 50 or hh < 50:                                     # tab chưa hiện lần nào
-            hw, hh = 340, 600
-        sc = min(hw / vw, hh / vh)                                 # luôn thấy trọn khung video, không phải cuộn
-        im = self.ed_image()
-        pr = E._popup_rect_from_size(im.size, vw, vh, self.cfg)
-        return {"base": base, "vw": vw, "vh": vh, "sc": sc, "pr": pr, "k": pr[2] / im.width}
-
-    def ed_redraw(self):
-        c = self.ed_canvas
-        c.delete("all")
-        im = self.ed_image() if self.cur_pop is not None else None
-        if im is None:
-            self.geo = None
-            w, h = max(200, self.ed_host.winfo_width()), max(200, self.ed_host.winfo_height())
-            c.configure(width=w, height=h)
-            c.create_text(w / 2, h / 2, fill="white", width=w - 40, justify="center", font=("Segoe UI", 11), text=(
-                "Chưa có popup cho phần này.\nBấm «+ Thêm popup…» để bắt đầu." if self.cur_pop is None else
-                "Không mở được file popup (bị di chuyển, xoá hoặc hỏng?)."))
-            return
-        g = self.ed_geo()
-        self.geo = g
-        w, h = max(1, int(g["vw"] * g["sc"])), max(1, int(g["vh"] * g["sc"]))
-        c.configure(width=w, height=h)
-        if g["base"] is not None:
-            bg = g["base"].convert("RGB").resize((w, h), Image.BILINEAR)
-        else:
-            bg = Image.new("RGB", (w, h), (70, 80, 90))
-        self.ed_photo = ImageTk.PhotoImage(bg)
-        c.create_image(0, 0, anchor="nw", image=self.ed_photo, tags="bg")
-        self.draw_overlay()
-
-    def _cached_photo(self, key, make):
-        if key not in self._logo_ph:
-            if len(self._logo_ph) > 80:
-                self._logo_ph.clear()
-            self._logo_ph[key] = make()
-        return self._logo_ph[key]
-
-    def _img(self, path):
-        dau = file_id(path)                                         # vừa lưu đè file trong Photoshop thì phải đọc lại
-        if self.imgcache.get(path, (None,))[0] != dau:
-            try:
-                with Image.open(path) as im:
-                    self.imgcache[path] = dau, im.convert("RGBA")
-            except (OSError, ValueError, SyntaxError):              # mất file hoặc file hỏng
-                self.imgcache[path] = dau, None
-        return self.imgcache[path][1]
-
-    def _photo_of(self, path, wpx, opacity=100):
-        def make():
-            src = self._img(path)
-            if src is None:
-                return None
-            im = src.resize((max(1, wpx), max(1, round(src.height * wpx / src.width))), Image.BILINEAR)
-            if opacity < 100:
-                im.putalpha(im.getchannel("A").point(lambda v: int(v * opacity / 100)))
-            return ImageTk.PhotoImage(im)
-        return self._cached_photo((*file_id(path), wpx, opacity), make)
-
-    def logo_rect(self, lg):
-        """(x, y, w, h) của logo trong popup, theo pixel popup gốc."""
-        src = self._img(lg["file"])
-        ratio = (src.height / src.width) if src else 1
-        return lg["x"], lg["y"], lg["w"], max(1, round(lg["w"] * ratio))
-
-    def ed_items(self):
-        """Danh sách vật kéo được: (sel, rect, đơn vị→canvas, gốc canvas). Thứ tự = ưu tiên chạm (trên cùng trước)."""
-        g, sc = self.geo, self.geo["sc"]
-        px, py, pw, ph = g["pr"]
-        u_in = g["k"] * sc                                  # 1 px popup gốc = u_in px canvas
-        ox, oy = px * sc, py * sc
-        p = self.pops[self.cur_pop]
-        items = []
-        gl = E.logo_rect(self.cfg, g["vw"], g["vh"])
-        if gl:
-            items.append((("glogo", 0), list(gl), sc, (0, 0)))
-        for i, lg in enumerate(p.get("logos", [])):
-            items.append((("logo", i), list(self.logo_rect(lg)), u_in, (ox, oy)))
-        for k in reversed(E.KINDS):
-            if p["zones"][k]["enabled"]:
-                items.append((("zone", k), list(p["zones"][k]["box"]), u_in, (ox, oy)))
-        items.append((("popup", 0), [px, py, pw, ph], sc, (0, 0)))
-        return items
-
-    def draw_overlay(self):
-        c = self.ed_canvas
-        c.delete("ov")
-        if self.cur_pop is None or not getattr(self, "geo", None):
-            return
-        g = self.geo = self.ed_geo()
-        sc = g["sc"]
-        pop = self.pops[self.cur_pop]
-        px, py, pw, ph = g["pr"]
-        ph_img = self._photo_of(pop["file"], int(pw * sc))
-        if ph_img:
-            c.create_image(px * sc, py * sc, anchor="nw", image=ph_img, tags="ov")
-        for sel, (x, y, w, h), u, (ox, oy) in reversed(self.ed_items()):
-            X, Y, W, H = ox + x * u, oy + y * u, w * u, h * u
-            selected = self.sel == sel
-            if sel[0] == "logo":
-                lg = pop["logos"][sel[1]]
-                im = self._photo_of(lg["file"], int(W), lg.get("opacity", 100))
-                if im:
-                    c.create_image(X, Y, anchor="nw", image=im, tags="ov")
-            elif sel[0] == "glogo":
-                im = self._photo_of(self.cfg["logo_file"], int(W), self.cfg.get("logo_opacity", 100))
-                if im:
-                    c.create_image(X, Y, anchor="nw", image=im, tags="ov")
-            col = {"popup": "#00dcff", "glogo": "#ff5050", "logo": "#ff9a3c"}.get(sel[0]) or self.ZONE_COLORS.get(sel[1], "#fff")
-            c.create_rectangle(X, Y, X + W, Y + H, outline=col, width=2 if selected else 1,
-                               dash=() if selected or sel[0] == "popup" else (4, 3), tags="ov")
-            if sel[0] == "zone":
-                c.create_text(X + 4, Y + 2, anchor="nw", fill=col, text=E.KIND_NAMES[sel[1]], font=("Segoe UI", 9, "bold"), tags="ov")
-            if selected:
-                self._handles(X, Y, W, H, col, corners_only=sel[0] in self.LOCK)
-        name = {"popup": "popup", "glogo": "logo hiện suốt video", "logo": "logo hiện cùng popup"}
-        t = c.create_text(8, 5, anchor="nw", fill="#ffffff", font=("Segoe UI", 9, "bold"), tags="ov",
-                          text=("Đang chọn: " + (name.get(self.sel[0]) or E.KIND_NAMES.get(self.sel[1], ""))))
-        x0, y0, x1, y1 = c.bbox(t)                                  # nền tối sau chữ, để video sáng màu vẫn đọc được
-        c.tag_lower(c.create_rectangle(x0 - 6, y0 - 3, x1 + 6, y1 + 3, fill="#20262e", outline="", tags="ov"), t)
-
-    def _handles(self, x, y, w, h, col, corners_only=False):
-        pts = [(x, y), (x + w, y), (x, y + h), (x + w, y + h)]
-        if not corners_only:
-            pts += [(x + w / 2, y), (x + w / 2, y + h), (x, y + h / 2), (x + w, y + h / 2)]
-        for hx, hy in pts:
-            self.ed_canvas.create_rectangle(hx - 4, hy - 4, hx + 4, hy + 4, fill=col, outline="black", tags="ov")
-
-    def _hit(self, ex, ey):
-        """(sel, rect, handle, u, origin) hoặc None."""
-        tol = self.HANDLE_PX
-        items = self.ed_items()
-
-        def test(it, handles_only):
-            sel, (x, y, w, h), u, (ox, oy) = it
-            X, Y, W, H = ox + x * u, oy + y * u, w * u, h * u
-            if not (X - tol <= ex <= X + W + tol and Y - tol <= ey <= Y + H + tol):
-                return None
-            hd = ("n" if abs(ey - Y) <= tol else "s" if abs(ey - (Y + H)) <= tol else "") + \
-                 ("w" if abs(ex - X) <= tol else "e" if abs(ex - (X + W)) <= tol else "")
-            if sel[0] in self.LOCK and len(hd) == 1:
-                hd = "" if handles_only else "move"
-            if hd:
-                return sel, [x, y, w, h], hd, u, (ox, oy)
-            if not handles_only and X <= ex <= X + W and Y <= ey <= Y + H:
-                return sel, [x, y, w, h], "move", u, (ox, oy)
-            return None
-        for it in items:                                    # vòng 1: tay nắm của vật ĐANG CHỌN
-            if it[0] == self.sel:
-                r = test(it, True)
-                if r and r[2] != "move":
-                    return r
-        for it in items:                                    # vòng 2: chạm bất kỳ (trên cùng trước)
-            r = test(it, False)
-            if r:
-                return r
-        return None
-
-    CURSORS = {"move": "fleur", "nw": "size_nw_se", "se": "size_nw_se", "ne": "size_ne_sw", "sw": "size_ne_sw",
-               "n": "sb_v_double_arrow", "s": "sb_v_double_arrow", "e": "sb_h_double_arrow", "w": "sb_h_double_arrow"}
-
-    def _ed_motion(self, e):
-        if self.cur_pop is None or self._drag or not getattr(self, "geo", None):
-            return
-        hit = self._hit(e.x, e.y)
-        try:
-            self.ed_canvas.configure(cursor=self.CURSORS[hit[2]] if hit else "arrow")
-        except tk.TclError:
-            pass
-
-    def _ed_press(self, e):
-        if self.cur_pop is None or not getattr(self, "geo", None):
-            return
-        hit = self._hit(e.x, e.y)
-        if not hit:
-            return
-        sel, rect, hd, u, org = hit
-        self.sel = sel
-        if sel[0] == "zone":
-            self.ed_zone.set(sel[1])
-        self._drag = {"mode": hd, "sel": sel, "rect": rect, "u": u, "x0": e.x, "y0": e.y}
-        self.draw_overlay()
-
-    def _apply_rect(self, sel, x, y, w, h):
-        p = self.pops[self.cur_pop]
-        g = self.geo
-        if sel[0] == "zone":
-            p["zones"][sel[1]]["box"] = [int(x), int(y), int(w), int(h)]
-        elif sel[0] == "logo":
-            lg = p["logos"][sel[1]]
-            lg["x"], lg["y"], lg["w"] = int(x), int(y), max(1, int(w))
-        elif sel[0] == "popup":
-            self.cfg["popup_pos"] = "Tự do"
-            self.cfg["popup_fx"] = round((x + w / 2) / g["vw"], 4)
-            self.cfg["popup_fy"] = round(y / g["vh"], 4)
-            self.cfg["popup_scale"] = max(5, int(round(w / g["vw"] * 100)))
-        else:
-            self.cfg["logo_corner"] = "Tự do"
-            self.cfg["logo_fx"] = round(x / g["vw"], 4)
-            self.cfg["logo_fy"] = round(y / g["vh"], 4)
-            self.cfg["logo_pct"] = max(1, int(round(w / g["vw"] * 100)))
-
-    def _ed_drag(self, e):
-        d = self._drag
-        if not d or self.cur_pop is None:
-            return
-        u = d["u"]
-        dx, dy = (e.x - d["x0"]) / u, (e.y - d["y0"]) / u
-        x, y, w, h = d["rect"]
-        mode, sel = d["mode"], d["sel"]
-        if mode == "move":
-            x, y = x + dx, y + dy
-        elif sel[0] in self.LOCK:                           # đổi cỡ giữ tỉ lệ, góc đối diện đứng yên
-            ratio = h / max(1, w)
-            nw = max(10 / u, w + dx if "e" in mode else w - dx)
-            if "w" in mode:
-                x = x + w - nw
-            if "n" in mode:
-                y = y + h - nw * ratio
-            w = nw
-        else:
-            if "e" in mode:
-                w = max(20, w + dx)
-            if "w" in mode:
-                nw = max(20, w - dx)
-                x, w = x + w - nw, nw
-            if "s" in mode:
-                h = max(12, h + dy)
-            if "n" in mode:
-                nh = max(12, h - dy)
-                y, h = y + h - nh, nh
-        self._apply_rect(sel, x, y, w, h)
-        self.draw_overlay()
-        self.live_preview()
-
-    def _ed_release(self, e):
-        d, self._drag = self._drag, None
-        if not d or self.cur_pop is None:
-            return
-        for k in ("popup_pos", "popup_fx", "popup_fy", "popup_scale", "logo_corner", "logo_fx", "logo_fy", "logo_pct"):
-            v = self.sv.get(k)
-            if v is not None and str(self.cfg[k]) != v.get():
-                v.set(str(self.cfg[k]))
-        self.ed_redraw()
-        self.build_zone_panel()
-        self.refresh_logo_panel()
-        self.after_zone_change()
-
-    def live_preview(self):
-        """Cập nhật ảnh xem trước bên phải trong lúc kéo (giới hạn tần suất)."""
-        if getattr(self, "_live_pending", False):
-            return
-        self._live_pending = True
-
-        def go():
-            self._live_pending = False
-            self.render_preview()
-        self.after(50, go)
-
-    # ---------------- logo nằm trong popup
-    def add_logo_to_popup(self):
-        if self.cur_pop is None:
-            return messagebox.showinfo("Chưa có popup", "Thêm hoặc chọn 1 popup trước.")
-        p = filedialog.askopenfilename(title="Chọn logo (PNG nền trong)", filetypes=[("PNG", "*.png")])
-        if not p:
-            return
-        size = image_size(p)
-        if not size:
-            return
-        w = size[0]
-        pop = self.pops[self.cur_pop]
-        pw = self.ed_image().width if self.ed_image() else E.STD_POPUP_W
-        dw = min(w, int(pw * 0.25))
-        if w < dw * 1.5:
-            messagebox.showwarning("Logo nhỏ", f"Logo rộng {w}px, nên dùng file rộng ≥ {int(dw * 2)}px để không bị mờ.")
-        pop.setdefault("logos", []).append({"file": p, "x": 40, "y": 40, "w": dw, "opacity": 100})
-        self.sel = ("logo", len(pop["logos"]) - 1)
-        self.ed_redraw()
-        self.refresh_logo_panel()
-        self.after_zone_change()
-
-    def add_video_logo(self):
-        """Logo hiện suốt video (1 logo, dùng chung cho mọi video)."""
-        if self.cur_pop is None:
-            return messagebox.showinfo("Chưa có popup", "Thêm hoặc chọn 1 popup trước.")
-        if not self.pick_logo():
-            return
-        self.sel = ("glogo", 0)
-        self.ed_redraw()
-        self.refresh_logo_panel()
-
-    def del_logo_from_popup(self):
-        if self.cur_pop is not None and self.sel[0] == "glogo":
-            self.sv["logo_file"].set("")
-            self.sel = ("zone", self.ed_zone.get())
-            self.ed_redraw()
-            return self.refresh_logo_panel()
-        if self.cur_pop is None or self.sel[0] != "logo":
-            return messagebox.showinfo("Chưa chọn logo", "Bấm vào logo trên khung video (viền cam hoặc đỏ) rồi xoá.")
-        logos = self.pops[self.cur_pop].get("logos", [])
-        if self.sel[1] < len(logos):
-            logos.pop(self.sel[1])
-        self.sel = ("zone", self.ed_zone.get())
-        self.ed_redraw()
-        self.refresh_logo_panel()
-        self.after_zone_change()
-
-    def refresh_logo_panel(self):
-        for w in self.logo_frame.winfo_children():
-            w.destroy()
-        fr = self.logo_frame
-        fr.columnconfigure(3, weight=1)
-        bar = ttk.Frame(fr)
-        bar.grid(row=1, column=0, columnspan=4, sticky="w", pady=2)
-        ttk.Button(bar, text="+ Theo popup…", command=self.add_logo_to_popup).pack(side="left")
-        ttk.Button(bar, text="+ Suốt video…", command=self.add_video_logo).pack(side="left", padx=4)
-
-        def tail(text):
-            note(fr, text).grid(row=9, column=0, columnspan=4, sticky="we", pady=2)
-        kind = self.sel[0] if self.cur_pop is not None else ""
-        if kind not in ("logo", "glogo") or kind == "glogo" and not self.cfg["logo_file"]:
-            return tail("Kéo logo tới chỗ nào trên video cũng được. Viền cam: hiện theo popup. Viền đỏ: hiện suốt video.")
-        ttk.Button(fr, text="Xoá logo đang chọn", command=self.del_logo_from_popup).grid(row=2, column=0, columnspan=4, sticky="w", pady=2)
-        if kind == "glogo":
-            return tail(f"Đang chọn logo hiện suốt video: {os.path.basename(self.cfg['logo_file'])} (độ đậm chỉnh ở bước Cài đặt)")
-        logos = self.pops[self.cur_pop].get("logos", [])
-        if self.sel[1] >= len(logos):
-            return
-        lg = logos[self.sel[1]]
-        for i, (lab, key) in enumerate((("X", "x"), ("Y", "y"), ("Rộng", "w"), ("Đậm %", "opacity"))):
-            ttk.Label(fr, text=lab).grid(row=3 + i // 2, column=i % 2 * 2, sticky="w", padx=(0, 4), pady=2)
-            v = tk.StringVar(value=str(lg.get(key, 100)))
-            ttk.Entry(fr, textvariable=v, width=6).grid(row=3 + i // 2, column=i % 2 * 2 + 1, sticky="w", padx=(0, 10))
-            v.trace_add("write", lambda *a, key=key, v=v, lg=lg: self._lgset(lg, key, v.get()))
-        tail("Đang chọn: " + os.path.basename(lg["file"]))
-
-    def _lgset(self, lg, key, text):
-        try:
-            lg[key] = max(1, int(so(text))) if key == "w" else int(so(text))
-        except ValueError:
-            return
-        self.draw_overlay()
-        self.after_zone_change()
-
-    def build_zone_panel(self):
-        for w in self.zone_frame.winfo_children():
-            w.destroy()
-        self.ed_redraw()
-        if self.cur_pop is None:
-            return
-        z = self.zone()
-        fr = self.zone_frame
-        self.zv = {}
-
-        def ent(label, key, r, c, width=6, sub=None):
-            ttk.Label(fr, text=label).grid(row=r, column=c * 2, sticky="w", padx=(0, 4), pady=2)
-            val = (z[key][sub] if sub is not None else z[key])
-            v = tk.StringVar(value=str(val))
-            ttk.Entry(fr, textvariable=v, width=width).grid(row=r, column=c * 2 + 1, sticky="w", padx=(0, 10), pady=1)
-            v.trace_add("write", lambda *a: self._zset(key, v.get(), sub))
-            self.zv[(key, sub)] = v
-
-        en = tk.BooleanVar(value=z["enabled"])
-        ttk.Checkbutton(fr, text=f"Bật khung «{E.KIND_NAMES[self.ed_zone.get()]}»", variable=en,
-                        command=lambda: (z.__setitem__("enabled", en.get()), self.ed_redraw(), self.after_zone_change())
-                        ).grid(row=0, column=0, columnspan=4, sticky="w")
-        for i, (lab, sub) in enumerate((("X", 0), ("Y", 1), ("Rộng", 2), ("Cao", 3))):
-            ent(lab, "box", 1 + i // 2, i % 2, 6, sub)
-        fr.columnconfigure(3, weight=1)
-        self._ap_panel(fr)
-        ent("Cỡ lớn nhất", "max_size", 4, 0)
-        ent("nhỏ nhất", "min_size", 4, 1)
-        ent("Giãn dòng", "line_height", 5, 0)
-        ent("Viền (px)", "stroke", 5, 1)
-        ttk.Label(fr, text="Font").grid(row=6, column=0, sticky="w")
-        fonts = sorted({f for f in os.listdir(E.FONT_DIR) if f.lower().endswith((".ttf", ".otf"))} |
-                       ({"bahnschrift.ttf", "arialbd.ttf", "arial.ttf", "tahomabd.ttf", "segoeuib.ttf", "impact.ttf", "calibrib.ttf"} if E.IS_WIN else
-                        {"Arial Bold.ttf", "Arial.ttf", "Impact.ttf", "Tahoma Bold.ttf", "Verdana Bold.ttf"}))
-        fv = tk.StringVar(value=z["font"])
-        ttk.Combobox(fr, textvariable=fv, values=fonts, width=20).grid(row=6, column=1, columnspan=3, sticky="w", pady=2)
-        fv.trace_add("write", lambda *a: (z.__setitem__("font", fv.get()), self.after_zone_change()))
-        ttk.Button(fr, text="Chọn file font…", command=self.add_font).grid(row=7, column=1, columnspan=3, sticky="w")
-        ttk.Label(fr, text="Kiểu font*").grid(row=8, column=0, sticky="w", pady=2)
-        vv = tk.StringVar(value=z["variation"])
-        ttk.Entry(fr, textvariable=vv, width=20).grid(row=8, column=1, columnspan=3, sticky="w")
-        vv.trace_add("write", lambda *a: self._zset("variation", vv.get(), None))
-        up = tk.BooleanVar(value=z["uppercase"])
-        ttk.Checkbutton(fr, text="IN HOA", variable=up, command=lambda: (z.__setitem__("uppercase", up.get()), self.after_zone_change())).grid(row=9, column=0, columnspan=2, sticky="w")
-        cb = tk.Label(fr, text="Màu chữ", width=9, relief="solid", bd=1, cursor="hand2",
-                      bg=hexcol(z["color"]), fg="white" if sum(z["color"]) < 380 else "black")
-
-        def pick():
-            c = colorchooser.askcolor(color=hexcol(z["color"]), parent=self)
-            if c and c[0]:
-                z["color"] = [int(v) for v in c[0]]
-                cb.configure(bg=hexcol(z["color"]), fg="white" if sum(z["color"]) < 380 else "black")
-                self.after_zone_change()
-        cb.bind("<Button-1>", lambda e: pick())
-        cb.grid(row=9, column=2, columnspan=2, sticky="w", pady=4)
-        self.lbl_cap = note(fr, "", GD.XANH_CHU, font=("Segoe UI", 9, "bold"))
-        self.lbl_cap.grid(row=10, column=0, columnspan=4, sticky="we", pady=4)
-        note(fr, "*Chỉ dành cho font như Bahnschrift, font khác để trống.").grid(
-            row=11, column=0, columnspan=4, sticky="we")
-        self.update_capacity()
-
-    # ---- áp khung chữ đang chỉnh cho mọi popup
-    CHU_KEYS = ("max_size", "min_size", "line_height", "stroke", "font", "variation", "uppercase")
-
-    def _ap_panel(self, fr):
-        b = ttk.Frame(fr)
-        b.grid(row=3, column=0, columnspan=4, sticky="we", pady=(4, 6))
-        ttk.Button(b, text="Áp dụng cho tất cả popup", command=self.ap_tat_ca).grid(row=0, column=0, sticky="w")
-        self.btn_ap_undo = ttk.Button(b, text="Hoàn tác", command=self.ap_hoan_tac)
-        self.btn_ap_undo.grid(row=0, column=1, padx=(6, 0))
-        ttk.Checkbutton(b, text="Áp dụng cả cỡ chữ, giãn dòng, font", variable=self.ap_chu).grid(row=1, column=0, columnspan=2, sticky="w", pady=(3, 0))
-        self.lbl_ap = note(b, self._ap_msg, GD.XANH_CHU)
-        self.lbl_ap.grid(row=2, column=0, columnspan=2, sticky="we")
-        b.columnconfigure(1, weight=1)
-        self.btn_ap_undo.grid_configure(sticky="w")
-        self._ap_show()
-
-    def _ap_show(self):
-        """Nút hoàn tác và dòng báo chỉ hiện khi vừa áp dụng xong."""
-        self.lbl_ap.configure(text=self._ap_msg)
-        for w in (self.btn_ap_undo, self.lbl_ap):
-            w.grid() if self._ap_undo else w.grid_remove()
-
-    def ap_tat_ca(self):
-        """Chép X, Y, Rộng, Cao của khung đang chỉnh sang khung cùng tên ở mọi popup của cả Đầu, Giữa, Cuối."""
-        z, kind, nay = self.zone(), self.ed_zone.get(), self.pops[self.cur_pop]
-        khac = [p for s in E.SEGS for p in self.popups[s] if p is not nay]
-        if not khac:
-            return messagebox.showinfo("Chỉ có 1 popup", "Chưa có popup nào khác để áp dụng.")
-
-        def be_rong(p):
-            try:
-                with Image.open(p["file"]) as im:
-                    return im.width
-            except OSError:
-                return None
-        rong, cu, bat = be_rong(nay) or E.STD_POPUP_W, [], 0
-        for p in khac:
-            d = p["zones"][kind]
-            cu.append((d, copy.deepcopy(d)))
-            k = (be_rong(p) or rong) / rong      # popup thiết kế khổ khác thì nhân theo bề rộng để nằm đúng chỗ
-            d["box"] = [round(v * k) for v in z["box"]]
-            if self.ap_chu.get():
-                d.update({q: z[q] for q in self.CHU_KEYS if q not in ("max_size", "min_size", "stroke")},
-                         **{q: round(z[q] * k) for q in ("max_size", "min_size", "stroke")})
-            if z["enabled"] and not d["enabled"]:
-                d["enabled"], bat = True, bat + 1
-        self.after_zone_change()
-        self._ap_undo = cu
-        self._ap_msg = f"Đã áp dụng khung «{E.KIND_NAMES[kind]}» cho {len(khac)} popup khác" + (f", bật thêm khung này ở {bat} popup." if bat else ".")
-        self._ap_show()
-
-    def ap_hoan_tac(self):
-        for d, cu in self._ap_undo or ():
-            d.clear()
-            d.update(cu)
-        self.after_zone_change()
-
-    def _zset(self, key, text, sub):
-        z = self.zone()
-        try:
-            if key == "box":
-                z["box"][sub] = int(so(text))
-            elif key == "line_height":
-                z[key] = so(text)
-            elif key in ("max_size", "min_size", "stroke"):
-                z[key] = int(so(text))
-            else:
-                z[key] = text
-        except ValueError:
-            return
-        self.ed_redraw()
-        self.after_zone_change()
-
-    def after_zone_change(self):
-        self._ap_undo, self._ap_msg = None, ""                     # đã chỉnh tiếp thì thôi cho hoàn tác, kẻo mất phần vừa chỉnh
-        if getattr(self, "lbl_ap", None) and self.lbl_ap.winfo_exists():
-            self._ap_show()
-        self.update_capacity()
-        self.schedule_preview()
-        if self._flag_job:                                         # gộp nhiều lần chỉnh liên tiếp thành 1 lần kiểm tra
-            self.after_cancel(self._flag_job)
-        self._flag_job = self.after(300, self.refresh_table_flags)
-
-    def update_capacity(self):
-        if self.cur_pop is None or not hasattr(self, "lbl_cap"):
-            return
-        try:
-            z = self.zone()
-            a, b = E.max_chars(z, z["max_size"]), E.max_chars(z, z["min_size"])
-            self.lbl_cap.configure(text=f"Tối đa ≈ {b} ký tự (chữ co về cỡ {z['min_size']}).\nMuốn chữ to nhất (cỡ {z['max_size']}): ≤ {a} ký tự.")
-        except Exception:
-            pass
-
-    def add_font(self):
-        p = filedialog.askopenfilename(title="Chọn file font", filetypes=[("Font", "*.ttf *.otf")])
-        if p and self.cur_pop is not None:
-            dst = os.path.join(E.FONT_DIR, os.path.basename(p))
-            goc, n = os.path.splitext(dst), 1
-            while os.path.isfile(dst) and not filecmp.cmp(p, dst, False):      # trùng tên nhưng là font khác
-                n += 1
-                dst = f"{goc[0]}_{n}{goc[1]}"
-            if not os.path.isfile(dst):
-                shutil.copy2(p, dst)
-            self.zone()["font"] = os.path.basename(dst)
-            self.zone()["variation"] = ""
-            self.build_zone_panel()
-            self.after_zone_change()
-
+    # ---- bước 3: popup nằm ở buoc_popup.py
     # ---- bước 4: cài đặt
     def _tab_settings(self):
         sc = VScroll(self.tabs["set"])
@@ -1969,23 +1207,19 @@ class App(tk.Tk):
             ttk.Label(fr, text=tail, foreground=GD.MO).pack(side="left", padx=(6, 0))
             return fr
 
-        a = group(g, "Vị trí popup")
-        a.grid(row=0, column=0, sticky="nswe", padx=(12, 6), pady=(10, 6))
-        cell(a, 0, 0, "Vị trí", ttk.Combobox(a, textvariable=self.sv["popup_pos"], values=POS_OPTS, state="readonly", width=10))
-        cell(a, 1, 0, "Độ rộng", ent(a, "popup_scale", "% ngang video"))
-        cell(a, 2, 0, "Cách mép", ent(a, "popup_margin", "px (khung 1080)"))
-
         t = group(g, "Popup hiện lúc nào (giây)")
-        t.grid(row=0, column=1, sticky="nswe", padx=(6, 12), pady=(10, 6))
+        t.grid(row=0, column=0, columnspan=2, sticky="nswe", padx=12, pady=(10, 6))
         for c, x in ((1, "Bắt đầu"), (2, "Hiện trong")):
             ttk.Label(t, text=x, foreground=GD.MO).grid(row=0, column=c, sticky="w", padx=(0, 14))
-        for r, (seg, at) in enumerate((("start", None), ("mid", "ở giữa"), ("end", "sát cuối")), 1):
+        for r, (seg, at) in enumerate((("start", None), ("mid", "ở giữa"), ("end", "sát cuối"), ("all", "từ đầu")), 1):
             ttk.Label(t, text=E.SEG_NAMES[seg]).grid(row=r, column=0, sticky="w", padx=(0, 14), pady=3)
             (ttk.Label(t, text=at, foreground=GD.MO) if at else ent(t, "seg_start_at")).grid(row=r, column=1, sticky="w", padx=(0, 14))
-            ent(t, f"seg_{seg}_dur").grid(row=r, column=2, sticky="w", pady=3)
-        ttk.Label(t, text="Mờ dần").grid(row=4, column=0, sticky="w", pady=3)
-        ent(t, "fade").grid(row=4, column=2, sticky="w", pady=3)
-        self.nhom_pop, self.o_moc = (a, t), {s: t.grid_slaves(row=r) for r, s in enumerate(E.SEGS, 1)}
+            (ttk.Label(t, text="tới hết video", foreground=GD.MO) if seg == "all" else ent(t, f"seg_{seg}_dur")).grid(row=r, column=2, sticky="w", pady=3)
+        ttk.Label(t, text="Mờ dần").grid(row=5, column=0, sticky="w", pady=3)
+        ent(t, "fade").grid(row=5, column=2, sticky="w", pady=3)
+        note(t, "Các popup không bao giờ hiện chồng lên nhau. Có câu hook trên hình thì đọc xong câu đó popup đầu mới lên. Video ngắn quá thì app tự rút bớt số giây, hoặc bỏ phần giữa.").grid(row=6, column=0, columnspan=4, sticky="we", pady=(4, 0))
+        t.columnconfigure(3, weight=1)
+        self.nhom_pop, self.o_moc = (t,), {s: t.grid_slaves(row=r) for r, s in enumerate(E.SEGS, 1)}
 
         am, nh = group(g, "Tiếng của video"), group(g, "Nhạc nền")
         am.grid(row=1, column=0, columnspan=2, sticky="nswe", padx=12, pady=6)
@@ -2063,38 +1297,58 @@ class App(tk.Tk):
         cell(wm, 3, 0, "Độ đậm", ent(wm, "wm_opacity", "%"))
         note(wm, "Ô logo để trống thì dùng luôn logo ở khung bên trên. Độ nghiêng số âm là nghiêng chiều ngược lại. Watermark nằm trên cả popup.").grid(row=4, column=0, columnspan=6, sticky="we", pady=(6, 0))
 
-        k = group(g, "Biểu tượng nhỏ hiện ngẫu nhiên")
+        k = group(g, "Biểu tượng nhỏ quanh video")
         k.grid(row=7, column=0, columnspan=2, sticky="nswe", padx=12, pady=(6, 12))
         k.columnconfigure(5, weight=1)
         fr = ttk.Frame(k)
         fr.grid(row=0, column=0, columnspan=6, sticky="we", pady=(0, 6))
-        ttk.Checkbutton(fr, text="Bật", variable=self.sv["stk_on"]).pack(side="left", padx=(0, 8))
-        ttk.Entry(fr, textvariable=self.sv["stk_dir"]).pack(side="left", fill="x", expand=True)
-        ttk.Button(fr, text="Chọn thư mục ảnh…", command=self.pick_stickers).pack(side="left", padx=(6, 0))
-        sl = ent(k, "stk_count", "cái mỗi video")
-        cell(k, 1, 0, "Số lượng", sl)
-        cell(k, 1, 2, "Mỗi cái hiện", ent(k, "stk_dur", "giây"))
-        cell(k, 2, 0, "Cỡ", ent(k, "stk_pct", "% cạnh ngắn"))
-        cell(k, 2, 2, "Độ đậm", ent(k, "stk_opacity", "%"))
-        fr = ttk.Frame(k)
-        fr.grid(row=3, column=0, columnspan=6, sticky="we", pady=(4, 0))
-        ttk.Checkbutton(fr, text="Hiện nối tiếp, phủ kín từ đầu tới cuối video", variable=self.sv["stk_lien"]).pack(side="left")
+        ttk.Checkbutton(fr, text="Bật", variable=self.sv["stk_on"]).pack(side="left", padx=(0, 14))
+        ttk.Label(fr, text="Bộ hình").pack(side="left", padx=(0, 8))
+        ttk.Combobox(fr, textvariable=self.sv["stk_bo"], values=[*S.BO, S.CUA_TOI], state="readonly", width=13).pack(side="left")
         ttk.Button(fr, text="🎲 Đổi chỗ khác", command=lambda: self.sv["stk_seed"].set(str(self.cfg["stk_seed"] + 1))).pack(side="right")
+        self.fr_stk = ttk.Frame(k)
+        ttk.Entry(self.fr_stk, textvariable=self.sv["stk_dir"]).pack(side="left", fill="x", expand=True)
+        ttk.Button(self.fr_stk, text="Chọn thư mục ảnh…", command=self.pick_stickers).pack(side="left", padx=(6, 0))
+        self.cv_stk = tk.Canvas(k, height=px(52), highlightthickness=0, bg=GD.NEN)
+        self.cv_stk.grid(row=2, column=0, columnspan=6, sticky="we", pady=(0, 6))
+        self.cv_stk.bind("<Configure>", lambda e: self.ve_bo_hinh())
+        cell(k, 3, 0, "Nhiều hay ít", ttk.Combobox(k, textvariable=self.sv["stk_day"], values=list(S.DAY), state="readonly", width=8))
+        cell(k, 3, 2, "Độ đậm", ent(k, "stk_opacity", "%"))
+        cell(k, 4, 0, "Cỡ", ent(k, "stk_pct", "% cạnh ngắn"))
+        ttk.Checkbutton(k, text="Thỉnh thoảng hiện một cái ở giữa video", variable=self.sv["stk_giua"]).grid(row=5, column=0, columnspan=6, sticky="w", pady=(4, 0))
+        note(k, "Biểu tượng trôi chậm quanh viền rồi mờ đi, né popup, nhãn giá và logo. Mỗi video một kiểu xếp khác nhau. Độ đậm khoảng 50–70% là vừa mắt.").grid(row=6, column=0, columnspan=6, sticky="we", pady=(6, 0))
+        for x in ("stk_bo", "stk_dir"):
+            self.sv[x].trace_add("write", lambda *a: self.after_idle(self.ve_bo_hinh))
 
-        def so_luong(*_):                                          # nối tiếp thì số lượng tự tính theo độ dài video
-            for x in sl.winfo_children():
-                x.configure(state="disabled" if self.sv["stk_lien"].get() else "normal")
-        self.sv["stk_lien"].trace_add("write", so_luong)
-        so_luong()
-        note(k, "Ảnh PNG nền trong. Mỗi video một kiểu xếp khác nhau, né popup và logo. Đang ở bước này thì hình xem trước hiện tất cả biểu tượng "
-                "cùng lúc; khi xuất chúng hiện lần lượt, nên cái đang đè lên popup chỉ hiện lúc popup đã tắt.").grid(row=4, column=0, columnspan=6, sticky="we", pady=(6, 0))
+    def ve_bo_hinh(self):
+        """Hàng hình nhỏ cho thấy bộ biểu tượng đang chọn; chọn ảnh riêng thì hiện thêm ô thư mục."""
+        rieng, cv = self.cfg["stk_bo"] == S.CUA_TOI, self.cv_stk
+        self.fr_stk.grid(row=1, column=0, columnspan=6, sticky="we", pady=(0, 6)) if rieng else self.fr_stk.grid_remove()
+        rong, cao = cv.winfo_width(), px(52)
+        if rong < px(60):
+            return
+        fs, c = S.files(self.cfg), px(40)
+        im = Image.new("RGBA", (rong, cao), (0, 0, 0, 0))
+        im.alpha_composite(GD._bo(rong, cao, px(6), "#7d8892"))
+        for i, f in enumerate(fs[:(rong - px(8)) // (c + px(6))]):
+            try:
+                h = S._load(f, c, 0, 100)
+            except ValueError:
+                continue
+            im.alpha_composite(h, (px(8) + i * (c + px(6)) + (c - h.width) // 2, (cao - h.height) // 2))
+        self.anh_stk = ImageTk.PhotoImage(im, master=self)
+        cv.delete("all")
+        cv.create_image(0, 0, anchor="nw", image=self.anh_stk)
+        if not fs:
+            cv.create_text(rong / 2, cao / 2, text="Chưa có ảnh nào, bấm «Chọn thư mục ảnh…»", fill="#ffffff", font=("Segoe UI", 9))
 
     def pick_stickers(self):
         d = filedialog.askdirectory(title="Chọn thư mục chứa biểu tượng (PNG)")
         if not d:
             return
-        if not S.files({"stk_dir": d}):
+        if not S.files({"stk_bo": S.CUA_TOI, "stk_dir": d}):
             return messagebox.showwarning("Không có ảnh", "Thư mục này không có file PNG hoặc WEBP nào.")
+        self.sv["stk_bo"].set(S.CUA_TOI)
         self.sv["stk_dir"].set(d)
         self.sv["stk_on"].set(True)
 
@@ -2107,12 +1361,12 @@ class App(tk.Tk):
         if fs and not hong:
             return True
         messagebox.showwarning("Biểu tượng chưa dùng được", ("Các ảnh này bị hỏng, hãy xoá khỏi thư mục biểu tượng:\n\n" + "\n".join(hong[:8])) if hong else
-                               "Đang bật biểu tượng nhưng thư mục đã chọn không có ảnh PNG nào.\nChọn lại ở bước Cài đặt, hoặc bỏ tích «Bật».")
+                               "Đang bật biểu tượng nhưng thư mục đã chọn không có ảnh PNG nào.\nChọn bộ hình khác ở bước Cài đặt, hoặc bỏ tích «Bật».")
         return False
 
-    def stickers_of(self, row, cfg, vw, vh, dur, popups):
-        """Biểu tượng của 1 video, né logo và các popup. popups: [(cài đặt popup, bắt đầu, kết thúc)]"""
-        busy = [(E.popup_rect(p, vw, vh, cfg), a, b) for p, a, b in popups]
+    def stickers_of(self, row, cfg, vw, vh, dur, popups, them=()):
+        """Biểu tượng của 1 video, né logo và các popup. popups: [(cài đặt popup, bắt đầu, kết thúc, cài đặt chung dùng cho popup đó)], bỏ món cuối thì lấy cfg. them: [(khung, bắt đầu, kết thúc)] thứ khác cũng phải né."""
+        busy = [(C.khung_thay(p, (*c, cfg)[0], vw, vh), a, b) for p, a, b, *c in popups] + list(them)
         lr = E.logo_rect(cfg, vw, vh)
         return S.plan(row["ma"], cfg, vw, vh, dur, busy + ([(lr, 0, dur)] if lr else []))
 
@@ -2415,14 +1669,36 @@ class App(tk.Tk):
                     r["voice"] = chu
                     self.da_sua(r)
                 self.update_row_view(idx[0])
+                self.soi.ve()
             self.update_voice_info()
+
+    def dat_xem_hook(self, bat):
+        """Khung xem trước ở bước Kịch bản: đang sửa lời đọc thì xem câu hook, đang sửa tiêu đề, mô tả thì xem popup."""
+        if self.xem_hook != bat:
+            self.xem_hook = bat
+            self.schedule_preview(60)
+
+    def ve_hook(self):
+        """Tô vàng câu hook trong ô lời đọc, đếm số chữ, số giây, và nhắc nếu câu đó chưa đủ kéo người xem."""
+        chu, idx = self.t_voice.get("1.0", "end-1c"), self.sel_idx()
+        self.t_voice.tag_remove("hook", "1.0", "end")
+        if not idx or not chu.strip():
+            return self.lbl_hook.configure(text="Câu đầu tiên là câu hook: hãy viết thật ngắn và trúng." if idx else "", foreground=GD.MO)
+        a, b = H.khoang(chu)
+        self.t_voice.tag_add("hook", f"1.0+{a}c", f"1.0+{b}c")
+        r, doc = self.rows[idx[0]], V.text_of({"voice": chu}, self.cfg)
+        cau, xau = H.cau_dau(doc), H.xau(chu, [q["voice"] for q in self.rows if q is not r])
+        dai = f"Câu hook (tô vàng): {len(cau.split())} chữ, đọc khoảng {H.het(doc, cau, self.cfg):.1f} giây."
+        an = " Câu này dài quá nên không hiện lên hình được." if xau and self.cfg["hook_on"] and not H.chu_hien(doc) else ""
+        self.lbl_hook.configure(text=f"{dai}{an} Nên sửa: {xau}." if xau else f"{dai} Ngắn gọn, tốt.", foreground=GD.CAM if xau else GD.XANH_CHU)
 
     def update_voice_info(self):
         """Voice dài bao nhiêu giây so với video, và nên viết khoảng bao nhiêu ký tự."""
         if not hasattr(self, "lbl_vtip"):
             return
         cfg, idx = self.cfg, self.sel_idx()
-        self.lbl_vtip.configure(text="Ước chừng số ký tự: " + "  ·  ".join(f"{s} giây ≈ {V.chars_for(s, cfg)}" for s in (5, 10, 15, 30, 60)))
+        self.ve_hook()
+        self.lbl_vtip.configure(text="Ước chừng số ký tự: " + CHAM.join(f"{s} giây ≈ {V.chars_for(s, cfg)}" for s in (5, 10, 15, 30, 60)))
         if not idx:
             return self.lbl_vinfo.configure(text="", foreground=GD.CHU)
         r = self.rows[idx[0]]
@@ -2439,14 +1715,15 @@ class App(tk.Tk):
         room = max(0.0, m[2] / k0 - max(0.0, float(cfg["voice_at"])) - 0.3)
         con, nhanh = self.row_dur(r, m[2]), (f" ở tốc độ {k:g}x" if k0 != 1 else "") + (f" (tự giảm từ {k0:g}x cho đủ chỗ đọc)" if k != k0 else "")
         cat = f", sẽ cắt còn {con:.1f} giây cho vừa voice" if con < dur - 0.05 else ""
-        msg, color = f"Video {dur:.1f} giây{nhanh}{cat}  ·  nên viết tối đa khoảng {V.chars_for(room, cfg)} ký tự", GD.CHU
+        msg, color = f"Video {dur:.1f} giây{nhanh}{cat}{CHAM}nên viết tối đa khoảng {V.chars_for(room, cfg)} ký tự", GD.CHU
         if text:
             msg += f"\nĐang có {len(text)} ký tự  →  voice {'dài' if real else 'ước tính'} {d:.1f} giây"
             try:
                 E.voice_check(cfg, dur, d)
-                msg, color = msg + "  ·  VỪA", GD.XANH_CHU
+                im = self.im_cuoi(r)
+                msg, color = (msg + f"{CHAM}VỪA, nhưng đọc xong còn {im:.0f} giây cuối không có tiếng: nên viết dài thêm hoặc bật nhạc nền", GD.CAM) if im >= IM_LAU else (msg + CHAM + "VỪA", GD.XANH_CHU)
             except ValueError:
-                msg, color = msg + "  ·  QUÁ DÀI, hãy rút chữ hoặc tăng tốc độ", GD.DO
+                msg, color = msg + CHAM + "QUÁ DÀI, hãy rút chữ hoặc tăng tốc độ", GD.DO
         else:
             msg += "\nChưa có nội dung: video này sẽ không có voice."
         self.lbl_vinfo.configure(text=msg, foreground=color)
@@ -2512,7 +1789,9 @@ class App(tk.Tk):
 
     # ---- bước 5: xuất
     def _tab_run(self):
-        f = self.tabs["run"]
+        sc = self.sc_xuat = VScroll(self.tabs["run"])               # cửa sổ thấp không đủ chỗ thì cuộn, kẻo mất nhật ký và nút xem video
+        sc.pack(fill="both", expand=True)
+        f = sc.inner
         self.out_var = tk.StringVar(value=self.cfg["out"])
         self.out_var.trace_add("write", lambda *a: (self.cfg.__setitem__("out", self.out_var.get()), self.hen_ve()))
         self.lbl_sum = note(f, "", GD.CHU)
@@ -2522,6 +1801,7 @@ class App(tk.Tk):
         self.btn_doi.pack(side="right")
         self.lbl_doi = note(self.fr_doi, "", width=1)
         self.lbl_doi.pack(side="left", fill="x", expand=True, padx=(0, 8))
+        self.soi.o_xuat(f).pack(fill="x", padx=12, pady=(4, 6))
         g = group(f, "Lưu video ở đâu")
         g.pack(fill="x", padx=12, pady=(4, 6))
         g.columnconfigure(1, weight=1)
@@ -2545,7 +1825,7 @@ class App(tk.Tk):
         self.btn_retry = ttk.Button(b, text="↻ Chạy lại video lỗi", command=self.run_failed)
         for x in (self.btn_thu_1, self.btn_sel, self.btn_retry):
             x.pack(side="left", padx=(0, 6))
-        hd = ttk.Frame(f)
+        hd = self.dau_nk = ttk.Frame(f)
         hd.pack(fill="x", padx=12, pady=(12, 4))
         ttk.Label(hd, text="Nhật ký", font=("Segoe UI", 10, "bold")).pack(side="left")
         ttk.Button(hd, text="Mở thư mục xuất", command=self.mo_xuat).pack(side="right")
@@ -2559,6 +1839,7 @@ class App(tk.Tk):
         self.log.pack(side="left", fill="both", expand=True)
         self.log.tag_configure("err", foreground=GD.DO)
         lsb.configure(command=self.log.yview)
+        sc.day()
 
     def _run_buttons(self):
         """Bật/tắt nút theo trạng thái: đang chạy thì chỉ còn nút Dừng."""
@@ -2580,9 +1861,9 @@ class App(tk.Tk):
     def mo_ta(self):
         """Một dòng tả video xuất ra sẽ có gì, để khỏi quên bật popup hay voice."""
         c = self.cfg
-        segs = [E.SEG_NAMES[s].replace(" video", "").lower() for s in E.SEGS if self.seg_on(s)]
-        return "Mỗi video sẽ có:  " + "  ·  ".join((
-            "popup ở " + ", ".join(segs) if segs else "không popup", "có logo" if c["logo_file"] else "không logo", *(["có biểu tượng"] if c["stk_on"] else []), *(["có watermark"] if c["wm_on"] else []),
+        segs = [E.SEG_NAMES[s].replace(" video", "").lower() for s in E.SEGS[:3] if self.seg_on(s)]
+        return "Mỗi video sẽ có:  " + CHAM.join((
+            *(["câu hook nổi trên hình"] if c["hook_on"] and c["voice_on"] else []), "popup ở " + ", ".join(segs) if segs else "không popup", *(["nhãn giá suốt video"] if self.seg_on("all") else []), "có logo" if c["logo_file"] else "không logo", *(["có biểu tượng"] if c["stk_on"] else []), *(["có watermark"] if c["wm_on"] else []),
             *([f"phóng to {P.muc(c):g}%" if P.muc(c) > 0 else f"thu nhỏ {-P.muc(c):g}%"] if P.muc(c) else []), *([f"tốc độ {E.toc(c):g}x"] if E.toc(c) != 1 else []), "có giọng đọc" if c["voice_on"] else "không giọng đọc",
             "có nhạc nền" if c["nhac_on"] else "không nhạc nền"))
 
@@ -2592,6 +1873,11 @@ class App(tk.Tk):
         thieu = sum(not self.co_chu(r) for r in self.rows)
         im = sum(not r["voice"].strip() for r in self.rows) if self.cfg["voice_on"] else 0
         chua, doi = can or ([], [])
+        doc = len(V.chua_doc([self.rows[i] for i in chua], self.cfg)) if DS.doc_duoc(self.cfg) else 0
+        self.soi.tong()
+        self._do_dai()
+        lang = [round(x) for x in map(self.im_cuoi, self.rows) if x >= IM_LAU]
+        dai = sum(bool(t) and not H.chu_hien(t) for t in (V.text_of(r, self.cfg) for r in self.rows)) if self.cfg["hook_on"] and self.cfg["voice_on"] else 0
         if doi and len(doi) < n:
             self.lbl_doi.configure(text=f"{len(doi)} video đã xuất trước đó, file không nằm trong thư mục xuất đang chọn (xuất vào thư mục khác, đã dời hoặc xoá) nên app không xuất lại.")
             self.btn_doi.configure(text=f"Vẫn xuất lại {len(doi)} video đó")
@@ -2599,7 +1885,9 @@ class App(tk.Tk):
         else:
             self.fr_doi.pack_forget()
         self.lbl_sum.configure(text="Chưa có video nào, hãy thêm video ở bước 1." if not n else f"Bảng có {n} video" + (f", {len(chua)} video cần xuất" if chua else ", đã xuất xong hết" if can and not doi else "") + ".\n" + self.mo_ta() +
-                               (f"\nLưu ý: {thieu} video chưa có kịch bản, xuất ra chỉ có popup và logo." if thieu else f"\nLưu ý: {im} video chưa có lời đọc." if im else ""))
+                               (f"\nLưu ý: {thieu} video chưa có kịch bản nên xuất ra không có chữ, không có thẻ popup có sẵn." if thieu else f"\nLưu ý: {im} video chưa có lời đọc." if im else "") +
+                               (f"\nLưu ý: {dai} video có câu mở đầu dài quá nên không hiện câu hook trên hình, hãy rút ngắn ở bước Kịch bản." if dai else "") +
+                               (f"\nLưu ý: {len(lang)} video im tiếng {min(lang)}{f' tới {max(lang)}' if max(lang) > min(lang) else ''} giây cuối, nên viết lời dài thêm hoặc bật nhạc nền." if lang else "") + (f"\nApp đang đọc sẵn giọng cho nhanh, còn {doc} video. Bấm xuất lúc nào cũng được." if doc else ""))
 
     # ---- video đã xuất
     def so_xuat(self):
@@ -2644,7 +1932,7 @@ class App(tk.Tk):
         except (OSError, ValueError):
             return list(tat_ca), []
         doi = [i for i in tat_ca if self.rows[i]["status"].startswith(ROI) and not (ten[i] in so.d and os.path.isfile(os.path.join(so.dir, ten[i])))]
-        chua = {i for i in tat_ca if not so.is_done(ten[i], sig(i))}
+        chua = {i for i in tat_ca if not da_xuat(so, ten[i], self.rows[i], segs, pmap, c, sig(i))}
         if c["drive_on"]:
             len_roi = D.da_day(so.dir, c["drive_dir"])
             chua |= {i for i in tat_ca if ten[i] not in len_roi}
@@ -2689,7 +1977,7 @@ class App(tk.Tk):
         """Viết xong thì xuất luôn các dòng vừa viết."""
         self.gan_popup()
         self.sang("run")
-        self.run(False, [i for i, r in enumerate(self.rows) if any(r is x for x in rows)])
+        self.run(False, [i for i, r in enumerate(self.rows) if any(r is x for x in rows)], mot_mach=True)
 
     def failed_idx(self):
         return [i for i, r in enumerate(self.rows) if r.get("status", "").startswith("LỖI")]
@@ -2761,39 +2049,67 @@ class App(tk.Tk):
             return dur
         return min(dur, max(0.0, float(self.cfg["voice_at"])) + (V.measured(text, self.cfg) or V.estimate(text, self.cfg)) + E.VOICE_DUOI)
 
-    def row_bad(self, r):
-        for s in E.SEGS:
-            if not self.cfg[f"seg_{s}_on"]:
-                continue
-            sg = r["segs"][s]
-            p = self.pop_by_path(sg["popup"], s)
-            if not p:
-                continue
-            for k in E.KINDS:
-                z = p["zones"][k]
-                if z["enabled"] and sg[k] and not E.fits(z, sg[k]):
-                    return True
-        return False
+    def im_cuoi(self, r):
+        """Mấy giây cuối video không có tiếng gì, vì lời đọc ngắn hơn hình mà không có nhạc hay tiếng gốc. Chưa biết video dài bao nhiêu thì coi như 0."""
+        c, m, chu = self.cfg, self.meta.get(r["video"]), V.text_of(r, self.cfg)
+        if not m or not chu or not c["voice_on"] or c["nhac_on"] or E.giu_goc(c, True):
+            return 0.0
+        return max(0.0, self.row_dur(r, m[2]) - max(0.0, float(c["voice_at"])) - (V.measured(chu, c) or V.estimate(chu, c)))
 
-    def row_values(self, r):
+    def _do_dai(self):
+        """Đọc ở dưới nền độ dài những video có lời đọc mà chưa biết dài bao nhiêu, để im_cuoi tính được."""
+        ds = [r["video"] for r in self.rows if r["video"] not in self.meta and V.text_of(r, self.cfg)]
+        if not ds or self._dang_do or not self.cfg["voice_on"] or self.cfg["nhac_on"] or E.giu_goc(self.cfg, True):
+            return
+        self._dang_do = True
+
+        def lam():
+            ra = {}
+            for v in dict.fromkeys(ds):
+                try:
+                    ra[v] = file_id(v), E.probe(v)
+                except Exception:
+                    ra[v] = file_id(v), None
+            self.q.put(("dodai", ra))
+        threading.Thread(target=lam, daemon=True).start()
+
+    def row_bad(self, r):
+        """Có ô chữ dài quá, không vừa khung popup."""
+        return any(p and E.khong_vua(p, r["segs"][s]) for s in E.SEGS if self.seg_on(s) for p in (self.pop_cua(r, s),))
+
+    def ten_popup(self, r, s="start"):
+        p, sg = self.pop_by_path(r["segs"][s]["popup"], s), r["segs"][s]
+        return (BP.ten_pop(p) if p else os.path.basename(sg["popup"])) + (" · chỉnh riêng" if self.rieng_cua(sg) else "")
+
+    def row_values(self, r, soi=True):
         st = r["segs"]["start"]
-        return [os.path.basename(r["video"]), "✓" if r["voice"].strip() else "", chu_tt(self.tinh_trang_dong(r)), os.path.basename(st["popup"]) if st["popup"] else "",
+        tt = self.tinh_trang_dong(r)
+        tt = self.soi.nhan("" if tt in ("chưa xuất", CAN_LAI) else tt, self.soi.muc(r) if soi else None) or tt
+        return [os.path.basename(r["video"]), "✓" if r["voice"].strip() else "", chu_tt(tt), self.ten_popup(r),
                 st["title"].replace("\n", " "), st["desc"].replace("\n", " "),
-                "✓" if self.cfg["seg_mid_on"] else "", "✓" if self.cfg["seg_end_on"] else ""]
+                *((r["segs"][s]["title"] or r["segs"][s]["desc"]).replace("\n", " ") if self.seg_on(s) else "" for s in E.SEGS[1:])]
 
     def tinh_trang_dong(self, r):
         return self.tam.get(r["ma"]) or self.nhan.get(r["ma"]) or r.get("status", "")
 
     def row_tags(self, r):
         st = self.tinh_trang_dong(r)
-        return (("err",) if st.startswith("LỖI") else ("done",) if st.startswith(ROI) else ()) + (("bad",) if self.row_bad(r) else ())
+        muc = self.soi.muc(r)
+        return (("err",) if st.startswith("LỖI") else ("done",) if st.startswith(ROI) and muc != CS.CAM else ()) + (("bad",) if self.row_bad(r) else ()) + ((muc,) if muc else ())
 
     def refresh_table(self, keep_sel=True):
         sel = set(self.tree.selection()) if keep_sel else set()
         self.gan_popup()
         self.tree.delete(*self.tree.get_children())
-        for i, r in enumerate(self.rows):
-            self.tree.insert("", "end", iid=str(i), values=self.row_values(r), tags=self.row_tags(r))
+        if not self.rows:
+            self.cfg["soi_bo"] = []                                # lô mới là sản phẩm khác: soi lại từ đầu
+        han, con = time.perf_counter() + .3, None
+        for i, r in enumerate(self.rows):                          # bảng dài thì đo chữ, soi quy định tiếp ở refresh_table_flags, không để cửa sổ đứng
+            con = i if con is None and time.perf_counter() > han else con
+            self.tree.insert("", "end", iid=str(i), values=self.row_values(r, con is None), tags=self.row_tags(r) if con is None else ())
+        if self._flag_job:
+            self.after_cancel(self._flag_job)
+        self._flag_job = self.after(1, lambda: self.refresh_table_flags(con)) if con is not None else None
         sel = [s for s in sel if self.tree.exists(s)]
         if sel:                                                    # chọn một lần: chọn từng dòng thì mỗi dòng lại vẽ lại cả màn hình
             self.tree.selection_set(sel)
@@ -2817,6 +2133,9 @@ class App(tk.Tk):
         st = self.tinh_trang_dong(self.rows[idx[0]]) if idx and idx[0] < len(self.rows) else ""
         if st.startswith("LỖI"):                                    # cột Trạng thái hẹp, lý do lỗi hay bị cắt
             return self.lbl_bad.configure(foreground=GD.DO, text=st)
+        cam = self.soi.dem()
+        if cam:
+            return self.lbl_bad.configure(foreground=GD.DO, text=f"{cam} video (dòng đỏ) có từ TikTok cấm. " + ("Bấm «Tới chỗ đó» để sửa." if self.buoc == "run" else "Bấm đúp vào video đó để sửa."))
         self.lbl_bad.configure(foreground=GD.DO if n else GD.MO, text=f"{n} video (dòng đỏ) có chữ dài hơn khung popup, bấm «Sửa kịch bản» để sửa." if n else
                                "" if not self.rows else "Bấm đúp vào video để mở video đã xuất." if self.buoc == "run" else "Bấm đúp vào video để xem và sửa kịch bản của video đó.")
 
@@ -2825,10 +2144,11 @@ class App(tk.Tk):
         end = min(len(self.rows), start + 20)
         for i in range(start, end):
             if self.tree.exists(str(i)):
-                self.tree.item(str(i), tags=self.row_tags(self.rows[i]))
+                self.tree.item(str(i), values=self.row_values(self.rows[i]), tags=self.row_tags(self.rows[i]))
         self._flag_job = self.after(1, lambda: self.refresh_table_flags(end)) if end < len(self.rows) else None
         if not self._flag_job:
             self._bad_note()
+            self.hen_ve()
 
     def update_row_view(self, i):
         r = self.rows[i]
@@ -3136,6 +2456,9 @@ class App(tk.Tk):
         if not skipped:
             if key[0] == "meta":
                 self.meta[key[1]] = r
+            elif key[0].startswith("can_"):                         # tự căn popup: kết quả nằm sẵn trong can_hinh, ở đây chỉ nhớ lần nào hỏng để khỏi thử mãi
+                if r is None:
+                    self._can_hong.add(key[2])
             else:
                 self.frames[key[1:]] = r
                 while len(self.frames) > 1 and sum(im.width * im.height * 4 for im in self.frames.values() if im) > 120e6:
@@ -3171,55 +2494,59 @@ class App(tk.Tk):
         self.preview_job = None
         idx = self.sel_idx()
         seg = self.cur_seg.get()
-        base, texts, pcfg, wait = None, {}, None, False
-        if idx:
-            r = self.rows[idx[0]]
-            sg = r["segs"][seg]
-            pcfg = self.pop_by_path(sg["popup"])
-            texts = sg
+        r = self.rows[idx[0]] if idx else None
+        base, m, wait, hk, hook = None, None, False, None, None      # hk: đang xem câu hook thay vì popup
+        if r:
             m = self.video_meta(r["video"])
             wait = r["video"] not in self.meta
             if m:
-                t = E.frame_time(self.cfg, seg, self.row_dur(r, m[2]))
-                tg = round(t * self.row_toc(r, m[2]), 2)                  # giây trong video gốc
+                dur = self.row_dur(r, m[2])
+                hk = self.hook_cua(r, dur) if self.xem_hook and self.buoc == "content" else None
+                tg = round((hk[1] + hk[2]) / 2 * self.row_toc(r, m[2]), 2) if hk else self.giay_xem(r, seg, m[2])                          # giây trong video gốc
                 base = self.get_frame(r["video"], tg)
                 wait = (r["video"], tg) not in self.frames
-        self.lbl_pv.configure(text="Đang đọc video…" if wait else "Xem trước")
+        mau = not r or self.la_trong(r, seg) or not self.co_chu_o(r["segs"][seg])                # chưa có chữ thì hiện chữ mẫu cho dễ hình dung
+        texts, dat, xep = BP.MAU[seg] if mau else r["segs"][seg], None, {}
+        if r:                                                      # phần không chèn popup thì video xuất ra cũng không có
+            xep = self.xep_dong(r, seg if self.seg_on(seg) and not hk else None, None if hk else texts, self.cfg["stk_on"])
+            dat = None if hk else xep.get(seg, ())[:2] or None
+        elif self.seg_on(seg) and self.pops:
+            p = self.pops[self.cur_pop if self.cur_pop is not None and self.cur_pop < len(self.pops) else 0]
+            dat = E.bo_cuc(p, texts, E.cfg_cua(self.cfg, seg)) if os.path.isfile(p["file"]) else None
+        self.lbl_pv.configure(text="Đang đọc video…" if wait else "Xem trước câu hook" if hk else "Xem trước (chữ mẫu)" if mau and dat else "Xem trước")
         if wait and self.photo:                                    # giữ hình cũ, đọc xong sẽ tự vẽ lại
             return
-        editing = self.cur_pop is not None and self.cur_pop < len(self.pops) and \
-            self.nb.select() == str(self.tabs["popup"])
-        if editing:                                    # đang ở bước Popup: xem popup đang sửa với chữ của dòng chọn
-            pcfg = self.pops[self.cur_pop]
-        if pcfg is None and self.pops:
-            pcfg = self.pops[self.cur_pop] if self.cur_pop is not None else self.pops[0]
-            if not texts:
-                texts = {"title": E.SAMPLE_TEXT.strip(), "desc": "Mô tả mẫu hiển thị ở đây", "date": "21/12/2026", "source": "tenkenh"}
-            elif not any(texts.get(k) for k in E.KINDS):
-                texts = {"title": E.SAMPLE_TEXT.strip(), "desc": "Mô tả mẫu", "date": "21/12/2026", "source": "tenkenh"}
-        if not self.seg_on(seg):                                   # phần này không chèn popup thì video xuất ra cũng không có
-            pcfg = None
         if base is None:
             base = Image.new("RGBA", (720, 1280), (70, 80, 90, 255))
         else:
             base = P.anh(base.copy(), self.cfg)            # copy: không làm bẩn khung hình đã lưu đệm
         pr = lr = None
         try:
-            if pcfg and os.path.isfile(pcfg["file"]):
-                base.alpha_composite(E.compose_popup(pcfg, texts, base.width, base.height, self.cfg))
-                pr = E.popup_rect(pcfg, base.width, base.height, self.cfg)
+            if "all" in xep and (hk or seg != "all"):              # nhãn suốt video thì lúc nào cũng có mặt
+                base.alpha_composite(E.compose_popup(xep["all"][0], r["segs"]["all"], base.width, base.height, xep["all"][1]))
+            if dat:
+                base.alpha_composite(E.compose_popup(dat[0], texts, base.width, base.height, dat[1]))
+                pr = C.khung_thay(*dat, base.width, base.height)
+            if hk:
+                nh = self.row_toc(r, m[2])
+                ban = C.nen_hook(r["video"], hk[1], nh, self.cfg, *m[:2], True)
+                if ban is None and (kh := (r["video"], hk[1], nh)) not in self._can_hong:
+                    v, cfg2 = r["video"], dict(self.cfg)
+                    self._request(("can_hook", v, kh), lambda: C.nen_hook(v, hk[1], nh, cfg2, *m[:2]))
+                hook = C.dat_hook(C.TRONG if ban is None else ban, hk, self.kieu_hook(r, lambda s, f: self.pop_by_path(f, s) if self.seg_on(s) else None), xep, self.cfg, *m[:2])
+                base.alpha_composite(hook[0], hook[1:3])
             wm = W.ve(self.cfg, base.width, base.height)
             lg = E.compose_logo(self.cfg, base.width, base.height)
             if lg:
                 base.alpha_composite(lg)
                 lr = E.logo_rect(self.cfg, base.width, base.height)
-            if idx and m and self.cfg["stk_on"]:
-                dur, every = self.row_dur(r, m[2]), self.nb.select() == str(self.tabs["set"])
-                pops = [(self.pop_by_path(r["segs"][s]["popup"], s), *E.seg_window(self.cfg, s, dur)) for s in E.SEGS if self.cfg[f"seg_{s}_on"]]
-                pops = [p for p in pops if p[0] and os.path.isfile(p[0]["file"])]
-                for im, a, b, x, y in self.stickers_of(r, self.cfg, base.width, base.height, dur, pops):
-                    if every or a <= t <= b:
-                        base.alpha_composite(im, (x, y))
+            if m and self.cfg["stk_on"]:
+                t = tg / self.row_toc(r, m[2])                             # chỉ hiện những cái có mặt đúng lúc này, như người xem thấy
+                for h in self.stickers_of(r, self.cfg, base.width, base.height, dur, [(q, a, b, c) for q, c, a, b in xep.values()], [(hook[3], *hk[1:])] if hook else ()):
+                    if (mo := S.do_mo(h, t)) > 0:
+                        im = h.im.copy()
+                        im.putalpha(im.getchannel("A").point(lambda v: int(v * mo)))
+                        base.alpha_composite(im, (round(h.x + h.vx * (t - h.a)), round(h.y + h.vy * (t - h.a))))
             if wm:
                 base.alpha_composite(wm)
         except Exception as e:
@@ -3237,9 +2564,9 @@ class App(tk.Tk):
                 for cx, cy in ((x, y), (x + rw, y), (x, y + rh), (x + rw, y + rh)):
                     d.rectangle([cx - 4, cy - 4, cx + 4, cy + 4], fill=col, outline=(0, 0, 0))
         self.pv = {"s": s, "vw": base.width, "vh": base.height, "iw": img.width, "ih": img.height,
-                   "popup": pr, "logo": lr, "pcfg": pcfg}
+                   "popup": pr, "logo": lr, "dat": dat}
         self.photo = ImageTk.PhotoImage(img)
-        self.canvas.configure(image=self.photo, text="" if self.rows or pcfg else "Chưa có video.\nThêm video thì hình\nhiện ở đây.")
+        self.canvas.configure(image=self.photo, text="" if self.rows or dat else "Chưa có video.\nThêm video thì hình\nhiện ở đây.")
 
     # ---- kéo thả popup / logo trên ảnh xem trước
     def _pv_to_video(self, ex, ey):
@@ -3309,11 +2636,7 @@ class App(tk.Tk):
                 y = y + h - nw * ratio
             w = nw
         if st["name"] == "popup":
-            self.cfg["popup_pos"] = "Tự do"
-            self.cfg["popup_fx"] = round((x + w / 2) / vw, 4)
-            self.cfg["popup_fy"] = round(y / vh, 4)
-            if mode != "move":
-                self.cfg["popup_scale"] = int(round(w / vw * 100))
+            self.dat_cho(*self.pv["dat"], vw, vh, (x, y, w), mode != "move")
         else:
             self.cfg["logo_corner"] = "Tự do"
             self.cfg["logo_fx"] = round(x / vw, 4)
@@ -3327,20 +2650,19 @@ class App(tk.Tk):
         self.after(15, lambda: setattr(self, "_pv_busy", False))
 
     def _pv_release(self, e):
-        if self._pv_state:
-            self._pv_state = None
-            for k in ("popup_pos", "popup_fx", "popup_fy", "popup_scale", "logo_corner", "logo_fx", "logo_fy", "logo_pct"):
-                v = self.sv.get(k)
-                if v is not None and str(self.cfg[k]) != v.get():
-                    v.set(str(self.cfg[k]))              # đồng bộ lại các ô ở bước Cài đặt
-            if self.cur_pop is not None and self.cur_pop < len(self.pops):
-                self.ed_redraw()
+        st, self._pv_state = self._pv_state, None
+        if st:
+            self.dong_bo()                                         # chép vị trí mới vào các ô nhập
+            if st["name"] == "popup" and self.cho_rieng():
+                self._sua_dong()
+            self._ed_refresh()
             self.render_preview()
 
     # ------------------------------------------------------------ chạy hàng loạt
     def stop_run(self):
         if self.running and not self.stop_flag:
             self.stop_flag = True
+            self.doc_san.nghi()
             self.log_line("Đang dừng…")
             self.lbl_prog.configure(text="Đang dừng…")
             self.btn_stop.state(["disabled"])
@@ -3383,7 +2705,7 @@ class App(tk.Tk):
                 return bao(messagebox.showwarning, "Chưa dùng được Google Drive", f"{e}\n\nHoặc bỏ tích «Xuất xong chép vào Google Drive» ở bước Xuất.")
         return out_dir
 
-    def run(self, only_selected, idx=None):
+    def run(self, only_selected, idx=None, mot_mach=False):
         if self.running:
             return
         if idx is None:
@@ -3391,9 +2713,13 @@ class App(tk.Tk):
         if not idx:
             return messagebox.showinfo("Trống", "Chưa có video để chạy.")
         self.gan_popup()
+        self.dien_giup()
         segs = [s for s in E.SEGS if self.seg_on(s)]
         out_dir = self.xuat_duoc(idx)
         if not out_dir:
+            return
+        idx = self.soi.loc(idx, mot_mach)
+        if not idx:
             return
         bad = sum(self.row_bad(self.rows[i]) for i in idx)
         if bad and not messagebox.askyesno("Chữ quá dài", f"{bad} video có chữ dài hơn khung (dòng đỏ), chữ sẽ tràn khung.\nVẫn chạy?"):
@@ -3416,6 +2742,7 @@ class App(tk.Tk):
         self.counts = {"ok": 0, "skip": 0, "err": 0, "stop": 0}
         self.cau.pop("run", None)
         self.bat_dau("Đang xuất…", "", len(idx))
+        self.sc_xuat.hien(self.dau_nk)
         self.show_progress()
         self.tam.clear()                                           # báo cáo của lần tải, lần viết trước: hết cần
         self.tam.update({self.rows[i]["ma"]: "chờ xuất" for i in idx})
@@ -3443,7 +2770,7 @@ class App(tk.Tk):
                 return "LỖI: không thấy file video"
             out = os.path.join(out_dir, names[i])
             sig = job_sig(r, segs, pmap, cfg)
-            if cfg["skip"] and book.is_done(names[i], sig):
+            if cfg["skip"] and da_xuat(book, names[i], r, segs, pmap, cfg, sig):
                 return "bỏ qua (đã có)"
             if E.dang_mo(out):                                     # biết trước thì khỏi mất công dựng xong mới báo
                 return "LỖI: video xuất lần trước đang mở ở trình xem video. Đóng lại rồi bấm «Chạy lại video lỗi»"
@@ -3462,25 +2789,43 @@ class App(tk.Tk):
                 voices.append((wav, E.voice_check(cfg, dur, d), d))
                 if r.get("khop") and voices[0][1] + d + E.VOICE_DUOI < dur - 0.05:
                     dur, cat = voices[0][1] + d + E.VOICE_DUOI, True
+            ds, lg = {}, None                                      # lg: lớp đứng yên từ đầu tới cuối, gồm nhãn suốt video, logo, watermark
             for s in segs:
                 sg = r["segs"][s]
-                p = pmap[s].get(sg["popup"])
+                p, rg = pmap[s].get(sg["popup"]), self.rieng_cua(sg)
                 if not p or not os.path.isfile(p["file"]):
                     return f"LỖI: chưa có popup ({E.SEG_NAMES[s]}), thêm ở bước Popup"
-                a, b = E.seg_window(cfg, s, dur)
-                if b - a < 0.05:
-                    return f"LỖI: popup {E.SEG_NAMES[s]} bắt đầu ở giây {a:g} nhưng video chỉ dài {dur:.1f} giây — sửa ở bước Cài đặt"
+                if not self.the_trong(self.tinh_rieng(p, rg), sg):
+                    ds[s] = p, sg, rg
+            hk = H.lich(text, cfg, dur)
+            doan = E.cac_doan(cfg, ds, dur, hk[2] if hk else 0.0)
+            if "start" in doan and doan["start"][1] - doan["start"][0] < 0.05:
+                if not hk or E.seg_window(cfg, "start", dur)[0] >= dur - 0.05:
+                    return f"LỖI: popup {E.SEG_NAMES['start']} bắt đầu ở giây {doan['start'][0]:g} nhưng video chỉ dài {dur:.1f} giây — sửa ở bước Cài đặt"
+                del doan["start"]                                  # video quá ngắn, câu hook đọc tới gần hết: khỏi hiện popup đầu
+            C.doc_truoc(v, C.doan_doc(ds, doan, cfg), nhanh, cfg, vw, vh, hk[1] if hk else None)
+            xep = C.xep(ds, doan, cfg, vw, vh, lambda s, a, b, p, chu, c, rg, tranh: C.can_video(v, a, b, nhanh, p, chu, c, vw, vh, rg, tranh))
+            for s, (q, c2, a, b) in xep.items():
+                im = E.compose_popup(q, r["segs"][s], vw, vh, c2)
+                pops.append((q, a, b, c2))
+                if s == "all":
+                    lg = im
+                    continue
                 png = os.path.join(tmpdir, f"{i}_{s}.png")
-                E.compose_popup(p, sg, vw, vh, cfg).save(png)
+                im.save(png)
                 layers.append((png, a, b))
-                pops.append((p, a, b))
-            for n, (im, a, b, x, y) in enumerate(self.stickers_of(r, cfg, vw, vh, dur, pops) if cfg["stk_on"] else []):
+            hook = C.dat_hook(C.nen_hook(v, hk[1], nhanh, cfg, vw, vh), hk, self.kieu_hook(r, lambda s, f: pmap[s].get(f) if s in segs else None), xep, cfg, vw, vh) if hk else None
+            if hook:
+                png = os.path.join(tmpdir, f"{i}_hook.png")
+                hook[0].save(png)
+                layers.append((png, hk[1], hk[2], hook[1], hook[2], 0, 0, (H.VAO if hk[1] else 0, H.RA)))        # hiện ngay từ khung hình đầu tiên
+            for n, h in enumerate(self.stickers_of(r, cfg, vw, vh, dur, pops, [(hook[3], *hk[1:])] if hook else ()) if cfg["stk_on"] else []):
                 png = os.path.join(tmpdir, f"{i}_stk{n}.png")
-                S.phu(im, x, y, (vw, vh)).save(png, compress_level=1)
-                layers.insert(n, (png, a, b))                      # nằm dưới popup
-            lg, wm = E.compose_logo(cfg, vw, vh), W.ve(cfg, vw, vh)
-            if wm:                                                 # gộp chung một lớp với logo nên xuất không chậm thêm
-                lg = Image.alpha_composite(lg, wm) if lg else wm
+                h.im.save(png, compress_level=1)
+                layers.insert(n, (png, h.a, h.b, h.x, h.y, h.vx, h.vy, (S.MO, S.MO)))           # nằm dưới popup
+            for im in (E.compose_logo(cfg, vw, vh), W.ve(cfg, vw, vh)):          # gộp chung một lớp nên xuất không chậm thêm
+                if im:
+                    lg = Image.alpha_composite(lg, im) if lg else im
             lgp = None
             if lg:
                 lgp = os.path.join(tmpdir, f"{i}_logo.png")
@@ -3492,7 +2837,7 @@ class App(tk.Tk):
             except E.Stopped:
                 return "đã dừng"
             finally:
-                for pth, _, _ in layers:
+                for pth, *_ in layers:
                     if os.path.isfile(pth):
                         os.remove(pth)
                 if lgp and os.path.isfile(lgp):
@@ -3503,6 +2848,8 @@ class App(tk.Tk):
         def runner():
             try:
                 V.prune()
+                if DS.doc_duoc(cfg):                               # đọc trước lời thoại của các video sau trong lúc dựng hình các video đầu
+                    self.doc_san.dat(V.chua_doc([rows[i] for i in idx if not (cfg["skip"] and da_xuat(book, names[i], rows[i], segs, pmap, cfg))], cfg), cfg, AD.CUNG_LUC)
                 if cfg["gpu"] and not E.gpu_ok():
                     self.q.put(("log", "Máy này không có card NVIDIA dùng được, app tự xuất bằng CPU (chậm hơn)."))
                 with ThreadPoolExecutor(max_workers=workers) as ex:
@@ -3586,10 +2933,23 @@ class App(tk.Tk):
             self.o_ai.xong(*m[1:])
         elif m[0] == "aikey":
             self.o_ai.key_xong(*m[1:])
+        elif m[0] == "keyhong":
+            self.o_ai.key_hong(*m[1:])
         elif m[0] == "eleven":
             self.el_checked(*m[1:])
         elif m[0] == "voice":
             self.voice_ready(*m[1:])
+        elif m[0] == "dodai":
+            self._dang_do = False
+            for v, (dau, tin) in m[1].items():
+                self._dau_v.setdefault(v, dau)
+                self.meta.setdefault(v, tin)
+            self.hen_ve()
+        elif m[0] == "docsan":                                     # số giây đọc thật có thể khác ước tính: popup, tốc độ video tính lại
+            self.update_voice_info()
+            if not self.running:
+                self.schedule_preview(100)
+                self.hen_ve()
         elif m[0] == "loaded":
             self._loaded(*m[1:])
         elif m[0] == "mix":
@@ -3608,10 +2968,11 @@ class App(tk.Tk):
         self.running, self.nut_ban = False, ""                     # trước phan_loai: đang chạy thì sổ xuất lấy bản đọc từ trước
         self.log_line(("ĐÃ DỪNG. " if self.stop_flag else "XONG. ") + s)
         co, d = c["ok"] + c["skip"], os.path.abspath(self.cfg["out"].strip().strip('"') or DEFAULT_OUT)
+        giu = sum(bool(self.soi.cam(r)) and not self.da_xuat(r) for r in self.rows)
         so = f"cả {len(self.rows)}" if co and len(self.rows) > co and not c["err"] and not any(self.phan_loai()) else co      # xuất thử 1 video rồi xuất nốt: báo cả bảng
         drive = " và đã chép vào Google Drive" if co and self.cfg["drive_on"] else ""
         self.cau["run"] = (("Đã dừng. " if self.stop_flag else "") + (f"Đã xuất xong {so} video{drive}, nằm ở {d}. Bấm đúp vào video ở bảng để xem." if co else "Chưa xuất được video nào. ") +
-                           (f" {c['err']} video lỗi, xem dòng đỏ." if c["err"] else ""), GD.DO if c["err"] or self.stop_flag else GD.XANH_CHU)
+                           (f" {c['err']} video lỗi, xem dòng đỏ." if c["err"] else "") + (f" {giu} video giữ lại vì có từ TikTok cấm, sửa rồi xuất tiếp." if giu else ""), GD.DO if c["err"] or giu or self.stop_flag else GD.XANH_CHU)
         self.tam.clear()
         r, self.xem_sau = self.xem_sau, None
         self.refresh_table()
@@ -3621,7 +2982,7 @@ class App(tk.Tk):
 
 
 def selftest(video, out_mp4):
-    """Kiểm tra bản exe: tạo popup chuẩn, dựng chữ, chạy ffmpeg đủ 3 thời điểm + logo."""
+    """Kiểm tra bản exe: popup tự làm, popup và biểu tượng có sẵn, câu hook, logo, giọng đọc, nhạc, trộn video, nối được các máy chủ."""
     msg = "OK"
     try:
         d = os.path.dirname(os.path.abspath(out_mp4))
@@ -3630,34 +2991,37 @@ def selftest(video, out_mp4):
         lg = os.path.join(d, "_logo.png")
         Image.new("RGBA", (600, 300), (255, 0, 0, 255)).save(lg)
         cfg = copy.deepcopy(E.DEFAULT_CFG)
-        cfg.update(seg_mid_on=True, seg_end_on=True, logo_file=lg)
-        pc = E.new_popup_cfg(pp)
+        cfg.update(logo_file=lg)
         vw, vh, dur = E.probe(video)
-        layers = []
-        for s in E.SEGS:
-            png = os.path.join(d, f"_{s}.png")
-            E.compose_popup(pc, {"title": "Thử nghiệm tiếng Việt ạ ế ă ờ ữ", "desc": "mô tả"}, vw, vh, cfg).save(png)
-            a, b = E.seg_window(cfg, s, dur)
-            layers.append((png, a, b))
+        layers, chu = [], {"title": "Thử tiếng Việt ạ ế ă ờ ữ", "desc": "mô tả"}
+        ds = {s: (E.bo_san(s)[0], chu, None) for s in E.SEGS[1:]} | {"start": (E.new_popup_cfg(pp), chu, None)}                # đủ cả popup tự làm lẫn ba loại thẻ có sẵn, app tự căn chỗ
+        doan, hk = E.cac_doan(cfg, ds, dur, 1.5), ("Áo này mà chỉ 149k á", 0.0, 1.5)
+        C.doc_truoc(video, C.doan_doc(ds, doan, cfg), 1, cfg, vw, vh, 0.0)
+        xep = C.xep(ds, doan, cfg, vw, vh, lambda s, a, b, p, t, c, rg, tranh: C.can_video(video, a, b, 1, p, t, c, vw, vh, rg, tranh))
+        for s, (q, c, a, b) in xep.items():
+            layers.append((os.path.join(d, f"_{s}.png"), a, b))
+            E.compose_popup(q, chu, vw, vh, c).save(layers[-1][0])
+        hook = C.dat_hook(C.nen_hook(video, 0.0, 1, cfg, vw, vh), hk, "05", xep, cfg, vw, vh)
+        layers.append((os.path.join(d, "_hook.png"), 0.0, 1.5, hook[1], hook[2], 0, 0, (0, H.RA)))
+        hook[0].save(layers[-1][0])
         lgp = os.path.join(d, "_logo_full.png")
         E.compose_logo(cfg, vw, vh).save(lgp)
         E.render(video, out_mp4, layers, lgp, dur, 0.3, False)
-        msg = "OK size=%d" % os.path.getsize(out_mp4)
-        bt = os.path.join(d, "_bieu_tuong")                       # phóng to + watermark + biểu tượng
-        os.makedirs(bt, exist_ok=True)
-        shutil.copyfile(lg, os.path.join(bt, "a.png"))
-        c2 = dict(cfg, tocdo_on=True, zoom_on=True, wm_on=True, stk_on=True, stk_dir=bt)
+        msg = "OK size=%d the=%d" % (os.path.getsize(out_mp4), len(layers))
+        c2 = dict(cfg, tocdo_on=True, zoom_on=True, wm_on=True, stk_on=True)            # phóng to + watermark + biểu tượng
         W.ve(c2, vw, vh).save(lgp)
         l2 = []
-        for n, (im, a, b, x, y) in enumerate(S.plan("thu", c2, vw, vh, dur / E.toc(c2))):
-            l2.append((os.path.join(bt, f"_{n}.lop"), a, b))
-            S.phu(im, x, y, (vw, vh)).save(l2[-1][0], "PNG")
+        for n, h in enumerate(S.plan("thu", c2, vw, vh, dur / E.toc(c2))):
+            l2.append((os.path.join(d, f"_bt{n}.lop"), h.a, h.b, h.x, h.y, h.vx, h.vy, (S.MO, S.MO)))
+            h.im.save(l2[-1][0], "PNG")
+        if not l2:
+            raise FileNotFoundError("thiếu bộ biểu tượng có sẵn")
         E.render(video, out_mp4, l2, lgp, dur / E.toc(c2), 0.3, False, cfg=c2, khung=(vw, vh), nhanh=E.toc(c2))
         msg += " hinh=%d toc=%.2f" % (len(l2), dur / E.probe(out_mp4)[2])
         E.compose_logo(cfg, vw, vh).save(lgp)
         wav, vd = V.synth("Xin chào, đây là giọng đọc thử.", cfg)
         E.render(video, out_mp4, layers, lgp, dur, 0.3, False, voices=[(wav, 0.3, vd)], cfg=cfg, nhac=wav)     # lấy luôn voice làm nhạc
-        msg += " voice=%.1fs (%s)" % (vd, cfg["voice_engine"])
+        msg += " voice=%.1fs (%s, đọc %s)" % (vd, cfg["voice_engine"], "ở tiến trình riêng" if MD.bat else "trong app")
         V.synth(f"Áo này hôm nay chỉ còn {random.randint(101, 999)}k thôi nhé.", dict(cfg, voice_style=E.VOICE_STYLE[0]))
         msg += " nhan=%d" % NN.so_cum                       # kiểu bán hàng: phải nhấn được cụm giá (giá ngẫu nhiên để không lấy câu đã lưu)
         for g in AD.GIONG:                                 # mọi giọng chạy trên máy đều phải đọc được
@@ -3673,7 +3037,7 @@ def selftest(video, out_mp4):
             msg += " | " + str(e)
         for hang in ("Gemini", "Claude"):                          # như trên, với máy chủ của hai hãng AI
             try:
-                TD.AI.viet("khong-hop-le", next(t for t in TD.AI.MODELS if hang in t), video, dur, dict.fromkeys(("sp", "tu", "mau", "chu_thich"), "thử"), {"voice": ("lời đọc", 100)}, lambda ra: [])
+                TD.AI.viet("khong-hop-le", next(t for t in TD.AI.MODELS if hang in t), video, dur, dict.fromkeys(("sp", "tu", "mau", "chu_thich"), "thử"), {"voice": ("lời đọc", 100, None)}, lambda ra: [])
             except TD.AI.AIError as e:
                 msg += " | " + str(e)
         msg += " | drive=" + ("có" if D.tim() else "không")
@@ -3684,6 +3048,7 @@ def selftest(video, out_mp4):
 
 
 if __name__ == "__main__":
+    MD.bat = E.IS_WIN
     if "--selftest" in sys.argv[1:2]:
         if len(sys.argv) < 4:
             sys.exit("cach dung: --selftest VIDEO OUT.mp4")

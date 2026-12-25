@@ -1,10 +1,11 @@
 """Hai bước đầu của luồng. Bước 1: tải video từ link TikTok. Bước 2, phần «AI viết»: AI xem hình trong video rồi viết lời đọc, tiêu đề, mô tả,
 app đọc thử và bắt viết lại cho vừa độ dài video, vừa khung popup."""
-import hashlib, json, os, random, threading, webbrowser
+import hashlib, json, os, random, re, threading, time, webbrowser
 import tkinter as tk
 from concurrent.futures import ThreadPoolExecutor
 from tkinter import ttk, filedialog, messagebox
 import engine as E
+import cau_hook as H
 import voice as V
 import tai_video as TV
 import viet_ai as AI
@@ -14,8 +15,10 @@ from giao_dien import px
 DOC_DAI = 60                                                        # lời đọc dài nhất chừng này giây, dù video dài hơn
 DOC_NGAN = 3                                                        # video còn ít hơn chừng này giây thì không đủ chỗ đọc
 DAY = 0.76                                                          # lời bán hàng nhiều dấu phẩy, nhiều giá nên đọc chậm hơn V.chars_for tính chừng này (đo ở cả 2 giọng)
-CUNG_LUC = 3                                                        # key Gemini miễn phí thì từng video một, vì Google giới hạn số lần gọi mỗi phút
-MAX_CHU = {"title": 70, "desc": 160}
+CUNG_LUC, NHIEU_KEY = 3, 5                                          # làm mấy video cùng lúc; nhiều nhất mấy key miễn phí, cũng là số video AI viết cùng lúc nhiều nhất
+NGHI_DOT = (45, 120, 240)                                           # video hỏng vì máy chủ bận, quá lượt mỗi phút, đứt mạng: nghỉ chừng này giây rồi tự viết lại
+# mỗi ô chữ trên hình nên dài tối đa chừng này ký tự: liếc một giây là đọc xong
+MAX_CHU = {"start": {"title": 32, "desc": 70}, "mid": {"title": 28, "desc": 40}, "end": {"title": 28, "desc": 40}, "all": {"title": 18, "desc": 20}}
 CHU = ("title", "desc")
 VIET_XONG = "AI viết xong"
 
@@ -40,27 +43,56 @@ def khung_mac_dinh():
     return {"file": "", "zones": {k: E.default_zone(k, E.STD_POPUP_W, 800) for k in E.KINDS}}
 
 
-def can_viet(cfg, pops, giay):
-    """Các ô AI phải viết cho 1 video: {tên ô: (mô tả, số ký tự)}."""
-    o = {"voice": ("lời đọc thành tiếng", V.chars_for(giay * DAY, cfg))} if cfg["voice_on"] else {}
+def nhan_gia(cac_gia):
+    """Chữ trên nhãn giá hiện suốt video: «Giá 79k», có nhiều mức giá thì «Giá từ 79k». Không có giá thì rỗng."""
+    return ("Giá từ " if len(cac_gia) > 1 else "Giá ") + cac_gia[min(cac_gia)] if cac_gia else ""
+
+
+def tran_chu(p, s, k):
+    """Số ký tự tối đa nên viết cho ô k của popup p ở phần s. Thẻ có sẵn tự co theo chữ, còn popup tự làm thì tuỳ khung chữ rộng hay hẹp."""
+    z = p["zones"][k]
+    return MAX_CHU[s][k] if p.get("gian") and not p.get("cao") else max(8, min(MAX_CHU[s][k], int(E.max_chars(z, (z["max_size"] + z["min_size"]) // 2) * 0.9)))
+
+
+def can_viet(cfg, pops, giay, cac_gia=None, lech=0, trung=lambda loai, chu: False):
+    """Các ô AI phải viết cho 1 video: {tên ô: (mô tả, số ký tự, hàm chỉ ra chỗ nên sửa)}.
+    cac_gia: giá người dùng đưa. Có giá thì hoặc tiêu đề đầu hoặc câu chốt cuối nói giá, chỗ kia nói điểm đáng mua; lech chẵn là đầu video nói giá.
+    trung(loại, chữ): video khác trong lô đã dùng câu hook hoặc tiêu đề này chưa."""
+    kiem_hook = lambda t: H.xau(t) or ("câu mở đầu trùng với video khác. Đổi sang kiểu mở đầu khác hẳn" if trung("hook", H.cau_dau(t)) else "")
+    o = {"voice": ("lời đọc thành tiếng, câu đầu tiên là câu hook", V.chars_for(giay * DAY, cfg), kiem_hook)} if cfg["voice_on"] else {}
+    ten_gia = " hoặc ".join(list((cac_gia or {}).values())[:2])
+    noi_gia = {"start": lech % 2 == 0, "end": lech % 2 == 1} if cac_gia else {}
+    y = "nói thẳng một điểm đáng mua cụ thể, không nhắc giá"
     for s, p in pops.items():
-        for k, ten in (("title", "tiêu đề"), ("desc", "mô tả")):
-            z = p["zones"][k]
-            if z["enabled"]:
-                n = E.max_chars(z, (z["max_size"] + z["min_size"]) // 2)
-                o[f"{s}_{k}"] = (f"{ten} hiện trên hình ở {E.SEG_NAMES[s].lower()}", max(8, min(MAX_CHU[k], int(n * 0.9))))
+        for k in CHU:
+            if not p["zones"][k]["enabled"] or s == "all" and k == "title" and cac_gia:       # nhãn giá: app tự ghi đúng giá người dùng đưa, khỏi nhờ AI
+                continue
+            n, g = tran_chu(p, s, k), cac_gia if noi_gia.get(s) else None
+            if k == "title":
+                mo_ta = {"start": "tiêu đề hiện trên hình ở đầu video, " + (f"nói thẳng giá {ten_gia}" if g else y), "mid": "dòng chữ hiện ở giữa video, " + y + ", khác ý với tiêu đề đầu video",
+                         "end": "câu chốt hiện ở cuối video, " + (f"nói thẳng giá {ten_gia}" if g else y + ", khác ý với các ô trên"),
+                         "all": "nhãn nhỏ hiện suốt video, chỉ 2 đến 4 từ, một điểm đáng mua của sản phẩm"}[s]
+                kiem = lambda t, n=n, g=g, s=s: AI.tieu_de_xau(t, n, g) or ("trùng với tiêu đề của video khác, đổi cách nói" if s == "start" and trung("tiêu đề", t) else "")
+            else:
+                mo_ta = {"end": "lời mời bấm vào giỏ hàng nằm dưới câu chốt, không hối thúc, không nói sắp hết hàng"}.get(
+                    s, f"mô tả hiện trên hình ở {E.SEG_NAMES[s].lower()}, " + (f"có nhắc giá {ten_gia}" if s == "start" and cac_gia and not g and "all" not in pops else "nói thêm một điểm đáng mua mà tiêu đề chưa nói"))
+                kiem = lambda t, n=n, s=s: f"dài {len(t)} ký tự, tối đa {n}. Rút còn một câu ngắn" if len(t) > n * 1.2 else "phải mời bấm vào giỏ hàng" if s == "end" and "giỏ" not in t.lower() else ""
+            o[f"{s}_{k}"] = mo_ta, n, kiem
     return o
 
 
 def soat(cfg, pops, giay, toi_da, stop, bao):
-    """Hàm kiểm tra bài AI viết: chữ có vừa khung popup không, đọc lên có vừa video không."""
+    """Hàm kiểm tra bài AI viết: chữ có vừa khung popup không, các tiêu đề có trùng nhau không, đọc lên có vừa video không."""
     def lam(ra):
-        loi = []
+        loi, da = [], {}
         for s, p in pops.items():
-            for k in CHU:
-                z, o = p["zones"][k], f"{s}_{k}"
-                if o in ra and not E.fits(z, ra[o]):
-                    loi.append(f"«{o}» dài {len(ra[o])} ký tự, không vừa khung. Rút còn dưới {max(6, int(E.max_chars(z, z['min_size']) * 0.9))} ký tự.")
+            for k in E.khong_vua(p, {k: ra.get(f"{s}_{k}", "") for k in CHU}):
+                if (o := f"{s}_{k}") in ra:
+                    z = p["zones"][k]
+                    loi.append(f"«{o}» dài {len(ra[o])} ký tự, không vừa khung. Rút còn dưới {max(6, min(MAX_CHU[s][k], int(E.max_chars(z, z['min_size']) * 0.9)))} ký tự.")
+            t = " ".join(ra.get(f"{s}_title", "").lower().split())
+            if t and da.setdefault(t, s) != s:
+                loi.append(f"«{s}_title» trùng với «{da[t]}_title», hãy nói ý khác.")
         if loi or "voice" not in ra:
             return loi
         chu = V.clean(ra["voice"], V.co_nhan(cfg))
@@ -75,22 +107,90 @@ def soat(cfg, pops, giay, toi_da, stop, bao):
     return lam
 
 
+NOI_CAU = re.compile(r"(và|với|cùng|nhưng|mà|thì|là|cho|để|nên|vì|còn|của|bấm|xem|mua|đặt|giỏ|không còn|không chỉ|không phải|không lo|chẳng|đừng|thay vì|nếu|khi|dù|tuy|sau|trước)\b")     # mở đầu thế này thì đứng một mình không thành ý
+LOI_NOI = re.compile(r"\b(chào|mình|em|shop|nha|nhé|ạ|ơi|đây|bạn|mọi người|cả nhà|hôm nay|video|tiktok|link|thôi)\b")            # câu nói chuyện, đọc thì hay mà để lên thẻ thì lạc
+
+
+def _y_ngan(mo_ta, loi_doc=""):
+    """Ý ngắn đầu tiên trong mô tả, đủ gọn để hiện ở giữa video: «Vải mềm, mặc mát cả ngày» → «Vải mềm»… Mô tả không có ý nào gọn thì tìm trong lời đọc, bỏ câu mở đầu và mấy câu nói chuyện. Vẫn không có thì rỗng."""
+    for t, noi in ((mo_ta, False), (loi_doc[len(H.cau_dau(loi_doc)):], True)):
+        for y in re.split(r"[.!?;,\n]+", t):
+            y = " ".join(y.split())
+            if 8 <= len(y) <= MAX_CHU["mid"]["title"] * 1.25 and y.count(" ") and not AI.gia(y) and not NOI_CAU.match(y.lower()) and not (noi and LOI_NOI.search(y.lower())):
+                return y[0].upper() + y[1:]
+    return ""
+
+
+def goi_y(r, segs):
+    """Chữ gợi ý cho các phần segs còn trống của một dòng, lấy từ chính lời đọc, tiêu đề, mô tả của dòng đó: {phần: {ô: chữ}}. Không có gì chắc chắn thì để trống."""
+    chu = {k: r["segs"]["start"][k].strip() for k in CHU}
+    gia = nhan_gia(AI.gia("\n".join([r["voice"], *(r["segs"][s][k] for s in E.SEGS for k in CHU)])))
+    ra = {"all": {"title": gia}, "mid": {"title": _y_ngan(chu["desc"], r["voice"].strip())}}
+    if any(chu.values()):
+        chot = chu["title"] if 0 < len(chu["title"]) <= MAX_CHU["end"]["title"] else "" if "all" in segs else gia            # nhãn suốt video đã nói giá rồi thì câu chốt khỏi nhắc lại
+        ra["end"] = {"title": chot, "desc": "Bấm giỏ hàng để xem thêm"} if chot else {"title": "Bấm giỏ hàng để xem"}
+    return {s: {k: v for k, v in ra.get(s, {}).items() if v} for s in segs if any(ra.get(s, {}).values()) and not any(r["segs"][s][k].strip() for k in E.KINDS)}
+
+
+def cung_luc(model, so_key):
+    """AI viết mấy video cùng lúc. Claude tính giới hạn theo số chữ mỗi phút nên giữ ít hơn."""
+    loai = AI.MODELS[AI.ten_model(model)][0]
+    return NHIEU_KEY if loai == "gemini" else CUNG_LUC if loai == "claude" else min(NHIEU_KEY, max(CUNG_LUC, so_key))
+
+
 class Viet:
     """Một lần AI viết. Cài đặt và nội dung chụp lại lúc bấm nút, nên lúc đang chạy người dùng sửa gì ở app cũng không ảnh hưởng.
+    Mỗi video là một việc riêng: hình, đề bài, câu trả lời, bài sửa đều nằm trong lượt gọi mot(i) của nó, các video chỉ dùng chung danh sách câu đã dùng (có khoá).
+    key: một hoặc nhiều key, cách nhau bằng xuống dòng. Key nào hỏng hoặc hết lượt thì bỏ key đó, video đang viết dở được viết lại từ đầu bằng key khác.
     viec: [{"ma", "video", "chu" (chú thích gốc trên TikTok), "pops": {phần: cài đặt popup}}]"""
-    def __init__(self, cfg, key, tin, viec, tieu_de, stop, gui):
-        self.cfg, self.key, self.tin, self.viec, self.tieu_de, self.stop, self.gui = cfg, key, tin, viec, list(tieu_de), stop, gui
-        self.khoa, self.tien, self.chet = threading.Lock(), 0.0, ""
-        self.goc_nhin = random.sample(AI.GOC_NHIN, len(AI.GOC_NHIN))
+    def __init__(self, cfg, key, tin, viec, tieu_de, stop, gui, hook=()):
+        self.cfg, self.tin, self.viec, self.tieu_de, self.stop, self.gui, self.hook = cfg, tin, viec, list(tieu_de), stop, gui, list(hook)
+        self.keys, self.hong = {k: [0, 0] for k in AI.cac_key(key)}, {}     # key -> [đang viết mấy video, đã nhận mấy video]; key không dùng được nữa -> lý do
+        self.khoa, self.tien, self.chet, self.mo_lai = threading.Lock(), 0.0, "", 0             # chet: hết key dùng được, lý do; mo_lai: lúc có lượt miễn phí mới
+        self.giu = {(loai, H.goc(t)): -1 for loai, ds in (("tiêu đề", self.tieu_de), ("hook", self.hook)) for t in ds}         # câu -> video đang giữ câu đó
+        self.goc_nhin, self.kieu_hook = (random.sample(q, len(q)) for q in (AI.GOC_NHIN, AI.KIEU_HOOK))
+        self.gia, self.lech = AI.gia(f"{tin['sp']}\n{tin['tu']}"), random.randrange(2)
+        self.dau = [f"V{i + 1:02d}-" + "".join(random.choices("ACDEFGHKMNPQRTVWXY34679", k=5)) for i in range(len(viec))]
+
+    def lay_key(self):
+        """Giao key đang rảnh nhất."""
+        with self.khoa:
+            con = [k for k in self.keys if k not in self.hong]
+            if not con:
+                raise AI.AIError(self.chet or "chưa có API key", True)
+            k = min(con, key=self.keys.get)
+            self.keys[k][0] += 1
+            self.keys[k][1] += 1
+            return k
+
+    def bo_key(self, key, e):
+        with self.khoa:
+            if key in self.hong:
+                return
+            self.hong[key] = e
+            self.mo_lai = min(filter(None, (self.mo_lai, e.mo_lai)), default=0)
+            if len(self.hong) == len(self.keys):
+                ly_do = list(dict.fromkeys(map(str, self.hong.values())))
+                self.chet = ly_do[0] if len(ly_do) == 1 else "không còn key nào dùng được: " + "; ".join(f"…{k[-4:]} {x}" for k, x in self.hong.items())
+        if len(self.keys) > 1:
+            self.gui("keyhong", key, str(e), e.mo_lai)
+
+    def trung(self, i, loai, chu):
+        """Video khác đã dùng hoặc đang định dùng câu này thì True. Chưa ai dùng thì giữ luôn cho video i, nên hai video viết cùng lúc cũng không trùng câu."""
+        g = H.goc(chu)
+        with self.khoa:
+            for k in [k for k, v in self.giu.items() if v == i and k[0] == loai]:              # bản nháp trước của chính video này thì nhả ra
+                del self.giu[k]
+            return bool(g) and self.giu.setdefault((loai, g), i) != i
 
     def mot(self, i):
-        """Viết và đọc thử cho 1 video. Trả về {"voice", "segs", "khop"}."""
+        """Viết và đọc thử cho 1 video. Trả về {"voice", "segs", "khop", "hinh": thứ đáng ngại AI thấy trong hình}."""
         v, cfg = self.viec[i], self.cfg
         bao = lambda chu: self.gui("tam", v["ma"], chu)
         if self.stop():
             raise E.Stopped()
         if self.chet:
-            raise AI.AIError(self.chet)
+            raise AI.AIError(self.chet, True)
         bao("AI đang xem hình…")
         if not os.path.isfile(v["video"]):
             raise AI.AIError("không thấy file video")
@@ -98,33 +198,72 @@ class Viet:
         giay, toi_da = cho_doc(cfg, goc)
         if cfg["voice_on"] and giay < DOC_NGAN:
             raise AI.AIError(f"video chỉ dài {goc:.1f} giây, không đủ chỗ đọc")
-        with self.khoa:
-            da_dung = list(self.tieu_de)
-        try:
-            ra, tien = AI.viet(self.key, cfg["td_model"], v["video"], goc, dict(self.tin, chu_thich=v["chu"]), can_viet(cfg, v["pops"], giay),
-                               soat(cfg, v["pops"], giay, toi_da, self.stop, bao), da_dung, self.goc_nhin[i % len(self.goc_nhin)], self.stop, bao)
-        except AI.AIError as e:
-            if e.dung:
-                self.chet = str(e)
-            raise
+        o = can_viet(cfg, v["pops"], giay, self.gia, i + self.lech, lambda loai, chu: self.trung(i, loai, chu))
+        while True:
+            key = self.lay_key()
+            with self.khoa:
+                da_dung, hook_cu = list(self.tieu_de), list(self.hook)
+            try:
+                ra, tien, hinh = AI.viet(key, cfg["td_model"], v["video"], goc, dict(self.tin, chu_thich=v["chu"]), o, soat(cfg, v["pops"], giay, toi_da, self.stop, bao), da_dung,
+                                         self.goc_nhin[i % len(self.goc_nhin)], self.stop, bao, self.kieu_hook[i % len(self.kieu_hook)], hook_cu, self.dau[i])
+                break
+            except AI.AIError as e:
+                if not e.dung:
+                    raise
+                self.bo_key(key, e)
+                if self.chet:
+                    raise AI.AIError(self.chet, True)
+                bao("đổi sang key khác…")
+            finally:
+                with self.khoa:
+                    self.keys[key][0] -= 1
         with self.khoa:
             self.tien += tien
             self.tieu_de += [t for k, t in ra.items() if k.endswith("_title")][:1]
+            self.hook += filter(None, [H.cau_dau(ra.get("voice"))])
         d = V.measured(V.clean(ra["voice"], V.co_nhan(cfg)), cfg) or giay if "voice" in ra else 0
-        return {"voice": ra.get("voice"), "khop": d >= giay * 0.7 and giay < DOC_DAI,
-                "segs": {s: {"popup": p["file"], **{k: ra[f"{s}_{k}"] for k in CHU if f"{s}_{k}" in ra}} for s, p in v["pops"].items()}}
+        return {"voice": ra.get("voice"), "khop": d >= giay * 0.7 and giay < DOC_DAI, "hinh": hinh,
+                "segs": {s: {"popup": p["file"], **({"title": nhan_gia(self.gia)} if s == "all" and self.gia else {}), **{k: ra[f"{s}_{k}"] for k in CHU if f"{s}_{k}" in ra}} for s, p in v["pops"].items()}}
 
     def chay(self):
-        def lam(i):
+        """Viết hết các video. Từng video xong thì báo gui("viet", i, bài, lỗi, đợi lượt miễn phí mới hay không).
+        Video hỏng vì trục trặc nhất thời thì nghỉ một lúc rồi tự viết lại: thử một video trước, được thì mới viết tiếp các video kia."""
+        con, dot = list(range(len(self.viec))), 0
+        while con:
+            hong = {}                                               # video hỏng vì trục trặc nhất thời -> lý do
+
+            def lam(i):
+                try:
+                    self.gui("viet", i, self.mot(i), "", False)
+                except E.Stopped:
+                    self.gui("viet", i, None, "", False)
+                except Exception as e:
+                    if getattr(e, "tam", False):
+                        hong[i] = E.loi_chu(e)
+                    else:
+                        self.gui("viet", i, None, E.loi_chu(e), bool(self.chet and self.mo_lai))
+            tho = con[:1] if dot else []
+            for i in tho:
+                lam(i)
+            if hong:                                                # video thử vẫn chưa được thì các video kia khỏi gọi cho mất công
+                hong = dict.fromkeys(con, *hong.values())
+            else:
+                with ThreadPoolExecutor(max_workers=cung_luc(self.cfg["td_model"], len(self.keys))) as ex:
+                    list(ex.map(lam, con[len(tho):]))
+            con = sorted(hong)
+            if dot == len(NGHI_DOT):                                # đợi mấy lượt rồi vẫn hỏng thì báo lỗi
+                for i in con:
+                    self.gui("viet", i, None, hong[i], False)
+                return
+            for i in con:
+                self.gui("tam", self.viec[i]["ma"], f"{re.split(', (?:hãy|đợi)', hong[i])[0]}, {NGHI_DOT[dot]} giây nữa app tự viết lại")
             try:
-                self.gui("viet", i, self.mot(i), "")
+                TV._cho(NGHI_DOT[dot] if con else 0, self.stop)
             except E.Stopped:
-                self.gui("viet", i, None, "")
-            except Exception as e:
-                self.gui("viet", i, None, E.loi_chu(e))
-        free = AI.MODELS[AI.ten_model(self.cfg["td_model"])][0] == "gemini_free"
-        with ThreadPoolExecutor(max_workers=1 if free else CUNG_LUC) as ex:
-            list(ex.map(lam, range(len(self.viec))))
+                for i in con:
+                    self.gui("viet", i, None, "", False)
+                return
+            dot += 1
 
 
 def tai_het(links, thu_muc, stop, gui):
@@ -391,8 +530,10 @@ class BuocVideo:
 class BangAI:
     def __init__(self, app, ui, cha):
         self.app, self.keys, self.t, self.viec, self.dong, self._dang_thu, self._mo_key = app, {loai: AI.doc_key(loai) for loai in AI.KEY}, {}, None, [], False, False
+        self.tt_key, self.hen, self._hen_job = {}, None, None       # key -> (tình trạng, màu); hẹn giờ viết tiếp khi hết lượt miễn phí
         app.sv["td_model"].set(AI.ten_model(app.cfg["td_model"]))   # tên model lưu từ bản cũ thì đổi sang tên mới
         note, group = ui.note, ui.group
+        self.note = note
         dam = ("Segoe UI", 10, "bold")
         g = self.g = group(cha, "Nội dung để AI viết")
         self.lbl_cu = note(g, "Đây là nội dung của lô trước. Lô này là sản phẩm khác thì sửa lại trước khi bấm viết.", GD.DO)
@@ -431,10 +572,16 @@ class BangAI:
         self.e_key.pack(side="left", fill="x", expand=True)
         self.lbl_key = note(k, "", width=1)
         self.lbl_key.grid(row=2, column=1, sticky="we")
+        self.fr_ds = ttk.Frame(k)                                   # có từ 2 key trở lên thì mỗi key một dòng
+        self.fr_ds.columnconfigure(1, weight=1)
         app.sv["td_model"].trace_add("write", self.doi_model)
 
     def khung_viet(self, cha):
         """Phần «viết cho video nào», đặt sau phần chọn giọng."""
+        self.fr_hen = ttk.Frame(cha)
+        ttk.Button(self.fr_hen, text="Không đợi nữa", command=self.bo_hen).pack(side="right", padx=(8, 0))
+        self.lbl_hen = self.note(self.fr_hen, "", GD.CAM, width=1)
+        self.lbl_hen.pack(side="left", fill="x", expand=True)
         self.pham, self.rb = tk.StringVar(value="moi"), {}
         for v in ("moi", "chon"):
             self.rb[v] = ttk.Radiobutton(cha, value=v, variable=self.pham, command=self.app.ve_luong)
@@ -442,6 +589,7 @@ class BangAI:
         ttk.Checkbutton(cha, text="Chạy một mạch: viết xong thì gắn popup và xuất luôn, không dừng lại cho xem", variable=self.app.sv["td_luon"],
                         command=self.app.ve_luong).pack(anchor="w", pady=(6, 0))
         self.hien_key()
+        self.nho_hen(self.app.cfg["td_hen"])
 
     def da_sua(self):
         self.app.cfg["td_cu"] = False
@@ -457,6 +605,11 @@ class BangAI:
             self.lbl_cu.pack(fill="x", pady=(0, 4), before=self.lbl_sp)
         else:
             self.lbl_cu.pack_forget()
+        if self.hen:
+            self.lbl_hen.configure(text=f"Hết lượt miễn phí hôm nay. App tự viết tiếp {len(self.con_hen())} video lúc {AI.gio(self.hen['luc'])}, cứ để app mở.")
+            self.fr_hen.pack(fill="x", pady=(0, 6), before=self.rb["moi"])
+        else:
+            self.fr_hen.pack_forget()
         for x in (self.o_model, self.btn_key, self.btn_doi, self.btn_xoa):
             x.state(["disabled"] if app.running or self._dang_thu else ["!disabled"])
 
@@ -476,61 +629,137 @@ class BangAI:
             self.e_key.focus_set()
 
     def hien_key(self, chu="", mau=GD.MO):
-        """Có key rồi thì gọn lại một dòng, chưa có thì hiện ô nhập."""
+        """Có key rồi thì gọn lại một dòng, chưa có thì hiện ô nhập. Gemini miễn phí giữ được nhiều key, có từ 2 key thì liệt kê từng key."""
         loai = self.loai()
-        key = self.keys[loai]
+        ds, nhieu = AI.cac_key(self.keys[loai]), loai == "gemini_free"
         self.ten_key.configure(text="API key " + AI.KEY[loai][0])
         hang = "Claude" if loai == "claude" else "Gemini"
-        self.lbl_key.configure(foreground=mau, text=(f"Key …{key[-4:]}  ·  " if key else "") + (chu or (
-            f"Đã lưu trên máy này. Khi viết, hình trong video và nội dung ở trên được gửi lên {hang}." if key else AI.KEY[loai][2])))
-        nhap = not key or self._mo_key
+        self.lbl_key.configure(foreground=mau, text=(f"Key …{ds[0][-4:]}  ·  " if len(ds) == 1 else f"{len(ds)} key  ·  " if ds else "") + (chu or (
+            f"Đã lưu trên máy này, viết {cung_luc(self.app.sv['td_model'].get(), len(ds))} video cùng lúc. Khi viết, hình trong video và nội dung ở trên được gửi lên {hang}." if ds else AI.KEY[loai][2])))
+        nhap = not ds or self._mo_key
         for x in (self.ten_key, self.fr_nhap):
             x.grid() if nhap else x.grid_remove()
-        self.btn_doi.configure(text="Thôi đổi" if self._mo_key else "Đổi key…")
-        for x in (self.btn_doi, self.btn_xoa):
-            x.pack(side="left", padx=(6, 0)) if key else x.pack_forget()
+        self.btn_doi.configure(text=("Thôi thêm" if nhieu else "Thôi đổi") if self._mo_key else "Thêm key…" if nhieu else "Đổi key…")
+        can = [x for x, co in ((self.btn_doi, ds and (len(ds) < NHIEU_KEY or not nhieu or self._mo_key)), (self.btn_xoa, len(ds) == 1)) if co]
+        if can != [x for x in (self.btn_doi, self.btn_xoa) if x.winfo_manager()]:
+            for x in (self.btn_doi, self.btn_xoa):
+                x.pack_forget()
+            for x in can:
+                x.pack(side="left", padx=(6, 0))
+        for x in self.fr_ds.winfo_children():
+            x.destroy()
+        for i, key in enumerate(ds if len(ds) > 1 else []):
+            tt, m = self.tt_key.get(key, ("đã lưu", GD.MO))
+            ttk.Label(self.fr_ds, text=f"Key {i + 1}  …{key[-4:]}").grid(row=i, column=0, sticky="w", padx=(0, 10))
+            ttk.Label(self.fr_ds, text=tt, foreground=m, width=1).grid(row=i, column=1, sticky="we")
+            ttk.Button(self.fr_ds, text="Xoá", width=5, command=lambda key=key: self.xoa_key(key)).grid(row=i, column=2, pady=1)
+        self.fr_ds.grid(row=3, column=1, sticky="we", pady=(2, 0)) if len(ds) > 1 else self.fr_ds.grid_remove()
         self.app.hen_ve()
 
     def thu_key(self):
-        loai, model = self.loai(), self.app.sv["td_model"].get()
-        key = self.o_key.get().strip() or self.keys[loai]
-        if not key:
+        loai, model, moi = self.loai(), self.app.sv["td_model"].get(), self.o_key.get().strip()
+        moi = (AI.cac_key(moi) if loai == "gemini_free" else [moi] if moi else []) or AI.cac_key(self.keys[loai])
+        if not moi:
             self.e_key.focus_set()
             return self.hien_key("Hãy dán API key vào ô trên trước.", GD.DO)
         self._dang_thu = True                                       # đang thử thì khoá, kẻo lưu nhầm key sang loại khác
         self.ve()
-        self.hien_key("Đang kiểm tra…")
+        self.hien_key("Đang kiểm tra…" if len(moi) == 1 else f"Đang kiểm tra {len(moi)} key…")
+
+        def mot(key):
+            try:
+                return key, "", AI.thu_key(key, model)
+            except Exception as e:                                  # key đúng mà hôm nay hết lượt thì vẫn lưu
+                return (key, "", E.loi_chu(e)) if getattr(e, "mo_lai", 0) else (key, E.loi_chu(e), "")
 
         def go():
-            nhac = loi = ""
-            try:
-                nhac = AI.thu_key(key, model)
-            except Exception as e:
-                loi = E.loi_chu(e)
-            self.app.q.put(("aikey", loai, key, loi, nhac))
+            with ThreadPoolExecutor(max_workers=NHIEU_KEY) as ex:
+                self.app.q.put(("aikey", loai, list(ex.map(mot, moi))))
         threading.Thread(target=go, daemon=True).start()
 
-    def key_xong(self, loai, key, loi, nhac):
+    def key_xong(self, loai, kq):
+        """kq: [(key, lỗi, lời nhắc)]. Key đúng thì lưu, key sai thì chỉ báo."""
         self._dang_thu = False
-        if not loi:
+        cu = AI.cac_key(self.keys[loai]) if loai == "gemini_free" else []
+        for key, loi, nhac in kq:
+            self.tt_key[key] = (self.gon_loi(loi), GD.DO) if loi else (self.gon_loi(nhac), GD.CAM) if nhac else ("dùng được", GD.XANH_CHU)
+        tot, sai = [k for k, loi, _ in kq if not loi], [f"…{k[-4:]} {loi}" if len(kq) > 1 else loi for k, loi, _ in kq if loi]
+        ds = list(dict.fromkeys(cu + tot))
+        thua, ds = len(ds[NHIEU_KEY:]), ds[:NHIEU_KEY]
+        if tot:
             try:
-                AI.luu_key(loai, key)
+                AI.luu_key(loai, "\n".join(ds))
             except (OSError, ValueError) as e:
-                loi = f"không lưu được key ({e})"
-        if loi:
+                tot, sai = [], [f"không lưu được key ({e})"]
+        if not tot:
             self.ve()
-            return self.hien_key(f"Lỗi: {loi}", GD.DO)
-        self.keys[loai], self._mo_key = key, False
+            return self.hien_key("Lỗi: " + "; ".join(sai), GD.DO)
+        self.keys[loai], self._mo_key = "\n".join(ds), False
         self.o_key.set("")
         self.ve()
-        self.hien_key(f"Key dùng được, đã lưu trên máy này. {nhac}".strip(), GD.DO if nhac else GD.XANH_CHU)
+        nhac = " ".join(dict.fromkeys(x for _, loi, x in kq if x and not loi)) if len(ds) == 1 else ""
+        chu = " ".join(filter(None, ("Key dùng được, đã lưu trên máy này." if len(tot) == 1 else f"{len(tot)} key dùng được, đã lưu trên máy này.", nhac,
+                                     f"Không lưu {len(sai)} key: {'; '.join(sai)}." if sai else "", f"App giữ nhiều nhất {NHIEU_KEY} key nên bỏ bớt {thua} key." if thua else "")))
+        self.hien_key(chu, GD.DO if nhac or sai else GD.XANH_CHU)
 
-    def xoa_key(self):
+    @staticmethod
+    def gon_loi(loi):
+        """Rút câu báo lỗi của key cho vừa một dòng trong danh sách."""
+        return re.sub(r"^(?:Nhưng key này|API key của Gemini|API key này|key này) |\s*\(.*?\)|(?<=tính tiền)\..*", "", loi)
+
+    def key_hong(self, key, loi, mo_lai):
+        """Đang viết mà một key hết lượt hoặc bị khoá: ghi ở dòng key đó, các key khác vẫn viết tiếp."""
+        self.tt_key[key] = (self.gon_loi(loi), GD.CAM if mo_lai else GD.DO)
+        self.app.log_line(f"Key …{key[-4:]}: {loi}")
+        self.hien_key()
+
+    def xoa_key(self, key=None):
         loai = self.loai()
-        if self.keys[loai] and messagebox.askyesno("Xoá key", f"Xoá API key {AI.KEY[loai][0]} khỏi máy này?"):
-            AI.quen_key(loai)
-            self.keys[loai], self._mo_key = "", False
-            self.hien_key("Đã xoá key khỏi máy này. " + AI.KEY[loai][2])
+        ds = AI.cac_key(self.keys[loai])
+        key = key or (ds[0] if ds else "")
+        if ds and messagebox.askyesno("Xoá key", f"Xoá API key {AI.KEY[loai][0]} …{key[-4:]} khỏi máy này?"):
+            ds.remove(key)
+            AI.luu_key(loai, "\n".join(ds)) if ds else AI.quen_key(loai)
+            self.keys[loai], self._mo_key = "\n".join(ds), False
+            self.hien_key("Đã xoá key khỏi máy này." + ("" if ds else " " + AI.KEY[loai][2]))
+
+    # ---- hết lượt miễn phí thì hẹn giờ viết tiếp
+    HEN = ("td_sp", "td_tu", "td_mau", "td_model", "td_luon")       # chụp lại để lúc viết tiếp vẫn đúng nội dung của lô này, dù người dùng đã nhập lô khác
+
+    def con_hen(self):
+        """Các dòng đang đợi viết tiếp: còn trong bảng và chưa có chữ."""
+        return [i for i, r in enumerate(self.app.rows) if self.hen and r["ma"] in self.hen["ma"] and not self.app.co_chu(r)]
+
+    def dat_hen(self, luc, dong, cfg, lan):
+        self.nho_hen({"luc": luc, "ma": [r["ma"] for r in dong], "lan": lan, "cfg": {k: cfg[k] for k in self.HEN}})
+        self.app._save_state()
+
+    def nho_hen(self, hen):
+        """Nhận hẹn vừa đặt, hoặc hẹn lưu từ lần mở trước. Mở app lên mà đã quá giờ thì thôi, để người dùng tự bấm."""
+        try:
+            self.hen = hen if hen and hen["luc"] > time.time() and hen["ma"] and not set(self.HEN) - set(hen["cfg"]) else None
+        except (TypeError, KeyError, AttributeError):
+            self.hen = None
+        self.app.cfg["td_hen"] = self.hen
+        self._xem_hen()
+
+    def bo_hen(self):
+        self.nho_hen(None)
+        self.app._save_state()
+        self.app.ve_luong()
+
+    def _xem_hen(self):
+        if self._hen_job:
+            self.app.after_cancel(self._hen_job)
+            self._hen_job = None
+        if self.hen and time.time() >= self.hen["luc"] and not self.app.running and not self._dang_thu:
+            hen, idx = self.hen, self.con_hen()
+            self.nho_hen(None)
+            if idx:
+                self.app.log_line(f"Có lượt miễn phí mới, AI viết tiếp {len(idx)} video.")
+                self.chay(idx, hen)
+        elif self.hen:
+            self._hen_job = self.app.after(3000, self._xem_hen)
 
     # ---- chạy
     def chua_co(self):
@@ -566,14 +795,16 @@ class BangAI:
         loi = self.thieu()[0]
         if not loi and cau and cau[1] == GD.DO:
             return nhan, self.chay, *cau
+        if not loi and self.hen:
+            return nhan, self.chay, f"{AI.gio(self.hen['luc'])} app tự viết tiếp. Muốn viết ngay thì đổi model hoặc thêm key rồi bấm nút xanh.", GD.CHU
         return nhan, self.chay, loi or ("Viết xong app gắn popup và xuất luôn." if app.cfg["td_luon"] else "Viết xong app dừng lại cho bạn xem và sửa, rồi mới sang Popup."), GD.DO if loi else GD.CHU
 
-    def chay(self, idx=None):
-        """Viết cho các dòng idx (mặc định theo lựa chọn «Viết cho»)."""
+    def chay(self, idx=None, hen=None):
+        """Viết cho các dòng idx (mặc định theo lựa chọn «Viết cho»). hen: tới giờ hẹn thì app tự gọi, dùng đúng nội dung đã chụp lại lúc hẹn."""
         app = self.app
         if app.running:
             return
-        loi, o = self.thieu()
+        loi, o = ("", None) if hen else self.thieu()
         if loi:                                                     # lý do đã hiện đỏ ở thanh dưới, đưa con trỏ tới đúng ô còn thiếu
             if o:
                 app.sc_chu.hien(o)
@@ -583,11 +814,11 @@ class BangAI:
         co = sum(app.co_chu(app.rows[i]) for i in idx)
         if not idx or co and not messagebox.askyesno("AI viết lại", f"{co} video đã có kịch bản. Chữ mới của AI sẽ thay chữ đang có. Tiếp tục?"):
             return
-        cfg = json.loads(json.dumps(app.cfg))
-        if cfg["td_luon"] and not app.xuat_duoc():                  # chạy một mạch thì chỗ xuất phải sẵn sàng từ đầu
+        cfg = json.loads(json.dumps({**app.cfg, **(hen["cfg"] if hen else {})}))
+        if cfg["td_luon"] and not hen and not app.xuat_duoc():                  # chạy một mạch thì chỗ xuất phải sẵn sàng từ đầu
             return
         tin = {"sp": cfg["td_sp"], "tu": cfg["td_tu"], "mau": cfg["td_mau"]}
-        self.dau = dau_tin(tin)
+        self.dau, self.tin = dau_tin(tin), f"{tin['sp']}\n{tin['tu']}".strip()
         segs = [s for s in E.SEGS if app.seg_on(s)]
         kho = {s: app.deck([p for p in app.popups[s] if p.get("on", True)]) for s in segs}
         self.dong, viec = [app.rows[i] for i in idx], []
@@ -596,11 +827,13 @@ class BangAI:
             viec.append({"ma": r["ma"], "video": r["video"], "chu": (r.get("goc") or {}).get("chu", ""), "pops": json.loads(json.dumps(pops))})
         lam = {r["ma"] for r in self.dong}
         cu = [next((r["segs"][s]["title"] for s in E.SEGS if r["segs"][s]["title"]), "") for r in app.rows if r["ma"] not in lam and (r.get("goc") or {}).get("dau") == self.dau]
-        self.kq, cfg["td_cu"], app.cfg["td_cu"] = {"ok": 0, "loi": 0, "dung": 0}, False, False
-        v = self.viec = Viet(cfg, self.keys[self.loai(cfg["td_model"])], tin, viec, [t for t in cu if t], lambda: app.stop_flag, lambda *a: app.q.put(a))
+        self.kq, self.doi, self.lan_hen, cfg["td_cu"], app.cfg["td_cu"] = {"ok": 0, "loi": 0, "dung": 0, "doi": 0}, [], hen["lan"] if hen else 0, False, False
+        self.nho_hen(None)                                          # viết bây giờ rồi thì khỏi đợi giờ hẹn nữa
+        v = self.viec = Viet(cfg, self.keys[self.loai(cfg["td_model"])], tin, viec, [t for t in cu if t], lambda: app.stop_flag, lambda *a: app.q.put(a), [H.cau_dau(r["voice"]) for i, r in enumerate(app.rows) if i not in idx and r["voice"].strip()])
         app._save_state()
         app.cau.pop("content", None)
-        app.bat_dau("AI đang viết…", f"AI đang viết cho {len(viec)} video…", len(viec))
+        self.cung = min(len(viec), cung_luc(cfg["td_model"], len(v.keys)))
+        app.bat_dau("AI đang viết…", f"AI đang viết cho {len(viec)} video{f', {self.cung} video cùng lúc' if self.cung > 1 else ''}…", len(viec))
         for r in self.dong:
             app.ghi_tam(r["ma"], "chờ AI viết")
 
@@ -614,10 +847,13 @@ class BangAI:
         app._runner = threading.Thread(target=runner, daemon=True)
         app._runner.start()
 
-    def mot_xong(self, i, du, loi):
-        """Một video viết xong: ghi vào bảng và lưu ngay, để có dừng giữa chừng cũng không mất phần đã trả tiền AI."""
+    def mot_xong(self, i, du, loi, doi):
+        """Một video viết xong: ghi vào đúng dòng của video đó (theo dòng, không theo vị trí trong bảng) và lưu ngay, để có dừng giữa chừng cũng không mất phần đã trả tiền AI.
+        doi: chưa viết được vì hết lượt miễn phí trong ngày."""
         app, r = self.app, self.dong[i]
-        self.kq["ok" if du else "loi" if loi else "dung"] += 1
+        self.kq["ok" if du else "doi" if doi else "loi" if loi else "dung"] += 1
+        if doi:
+            self.doi.append(r)
         if du and any(x is r for x in app.rows):
             if du["voice"] is not None:
                 r["voice"] = du["voice"]
@@ -626,20 +862,25 @@ class BangAI:
                     r["khop"] = True
             for s, sg in du["segs"].items():
                 r["segs"][s].update({k: v for k, v in sg.items() if v or k != "popup"})
-            r["status"], r["goc"] = "", {"link": "", "chu": "", **(r.get("goc") or {}), "dau": self.dau}
+            r["status"], r["goc"], r["hinh"], r["goi"] = "", {"link": "", "chu": "", **(r.get("goc") or {}), "dau": self.dau, "tin": self.tin}, du["hinh"], list(du["segs"])
             app._save_state()
-        app.ghi_tam(r["ma"], VIET_XONG if du else f"LỖI: {loi}" if loi else "")
+        app.ghi_tam(r["ma"], VIET_XONG if du else "đợi lượt miễn phí mới" if doi else f"LỖI: {loi}" if loi else "")
         if app.la_dang_chon(r):
             app.on_select()
         n = sum(self.kq.values())
-        app.tien_do(n, f"AI đang viết: xong {n}/{len(self.dong)} video…")
+        app.tien_do(n, f"AI đang viết{f' {self.cung} video cùng lúc' if self.cung > 1 else ''}: xong {n}/{len(self.dong)} video…")
 
     def xong(self, loi):
         app, k = self.app, self.kq
         app.ket_thuc()
         self.pham.set("moi")
         free = self.loai(self.viec.cfg["td_model"]) == "gemini_free"
+        cho = [r for r in self.doi if any(x is r for x in app.rows)]
+        if cho:                                                     # tới giờ hẹn mà Google vẫn chưa trả lượt thì một tiếng sau thử lại, quá hai lần thì đợi hôm sau
+            som, luc = self.lan_hen in (1, 2) and not k["ok"], self.viec.mo_lai + 90
+            self.dat_hen(min(luc, time.time() + 3600) if som else luc, cho, self.viec.cfg, self.lan_hen + 1 if som else 1)
         s = ". ".join(x for x in (f"LỖI: {loi}" if loi else "", f"AI đã viết {k['ok']} video" if k["ok"] else "", f"{k['loi']} video chưa viết được, xem lý do ở dòng đỏ" if k["loi"] else "", "Đã dừng" if k["dung"] else "",
+                                  f"Hết lượt miễn phí hôm nay, {AI.gio(self.hen['luc'])} app tự viết tiếp {len(cho)} video, cứ để app mở" if cho else "",
                                   f"Tiền AI khoảng ${self.viec.tien:.2f}" + (" (key miễn phí thì không mất tiền)" if free else "") if self.viec.tien else "") if x) + "."
         app.log_line(f"AI viết kịch bản: {s}")
         xau, viet_roi = bool(loi or k["loi"]), [r for r in self.dong if app.tam.get(r["ma"]) == VIET_XONG]

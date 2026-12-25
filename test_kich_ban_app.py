@@ -2,6 +2,7 @@
 import copy, glob, os, shutil, subprocess, sys, tempfile, threading, time, wave; import faulthandler; faulthandler.dump_traceback_later(100, exit=True)      # kẹt quá 100 giây thì in ra đang đứng ở đâu
 GOC = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.join(GOC, "tool"))
 import app as A, engine as E, voice as V, kich_ban as K, mixer as M
+E.DEFAULT_CFG.update(seg_mid_on=False, seg_end_on=False, seg_all_on=False, hook_on=False, popup_pos="Sát đáy"); E.bo_san = lambda *a: []             # thử các phần có từ trước: tắt món mới của bản 1.9, món mới có bộ thử riêng
 PHAN = sys.argv[1] if len(sys.argv) > 1 else "123"           # 1: áp toạ độ + chạy + xuất; 2: chạy lần hai, dừng, mở lại; 3: tốc độ đọc
 for k in M.SIZES: M.SIZES[k] = tuple(v // 3 for v in M.SIZES[k])       # ghép cỡ nhỏ cho nhanh
 from PIL import Image, ImageDraw
@@ -63,7 +64,7 @@ A.filedialog.askopenfilenames = lambda *a, **k: [f"{D}/p4.png"]
 if "1" in PHAN:
     # ---- áp toạ độ cho mọi popup
     A.filedialog.askopenfilenames = lambda *a, **k: [f"{D}/p{i}.png" for i in (1, 2, 3)]; w.add_popup(); kt("popup khổ lạ thì app nhắc", "2160px" in hop.pop()[1]); w.cur_seg.set("end"); w.on_seg_change()
-    A.filedialog.askopenfilenames = lambda *a, **k: [f"{D}/p4.png"]; w.add_popup(); w.cur_seg.set("start"); w.on_seg_change(); w.nb.select(w.tabs["popup"]); w.pop_list.selection_clear(0, "end"); w.pop_list.selection_set(0); w.select_popup(); w.update()
+    A.filedialog.askopenfilenames = lambda *a, **k: [f"{D}/p4.png"]; w.add_popup(); w.cur_seg.set("start"); w.on_seg_change(); w.nb.select(w.tabs["popup"]); w.chon_popup(0); w.update()
     truoc = copy.deepcopy(w.popups); w.ed_zone.set("desc"); w.on_zone_radio(); w.update()
     for k, v in zip(range(4), (26, 1152, 907, 422)): w.zv[("box", k)].set(str(v))
     w.zv[("max_size", None)].set("47"); kt("chưa bấm thì popup khác giữ nguyên, chưa có nút hoàn tác", w.popups["start"][1] == truoc["start"][1] and not w.btn_ap_undo.winfo_manager())

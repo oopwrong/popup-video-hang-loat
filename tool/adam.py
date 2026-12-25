@@ -1,6 +1,6 @@
 """Giọng đọc ngay trên máy (CPU): Adam và Nữ bán hàng. Miễn phí, không cần mạng, không gửi chữ đi đâu.
 Mỗi giọng là một thư mục cạnh app (giong_adam, giong_nu); mỗi lúc chỉ nạp một giọng vào RAM. Engine: VieNeu-TTS v3 Turbo (Apache 2.0) đã luyện theo giọng mẫu."""
-import gc, os, re, sys, threading, wave
+import contextlib, copy, gc, os, re, sys, threading, wave
 
 # ver: đổi số này khi thay bộ giọng -> cache cũ tự bỏ. nghi: kéo dài khoảng lặng giữa câu cho bằng giọng mẫu
 # soat: đọc xong tự nghe lại bằng bộ dò chữ, sai chữ thì đọc lại, tối đa bấy nhiêu lần, giữ lần đúng nhất
@@ -11,7 +11,10 @@ _BASE = os.path.dirname(os.path.abspath(sys.executable if getattr(sys, "frozen",
 _FILES = ("config.json", "tokenizer.json", "vieneu_v3_heads.npz", "vieneu_backbone_shared.data", "vieneu_prefill.onnx",
           "vieneu_decode_step.onnx", "vieneu_acoustic_cached.onnx", "moss_audio_tokenizer_decode_full.onnx",
           "moss_audio_tokenizer_decode_step.onnx", "moss_audio_tokenizer_decode_shared.data", "codec_browser_onnx_meta.json", "voice.npz")
-_lock, _eng, _voice, _dang = threading.Lock(), None, None, None
+_lock, _eng, _voice, _dang = threading.Lock(), None, None, None              # _lock: giữ khi nạp, đổi, nhả bộ giọng
+_ranh, _so_doc = threading.Condition(_lock), 0                             # số câu đang đọc trên bộ giọng đã nạp
+_nhan = os.cpu_count() or 4
+CUNG_LUC = max(1, min(3, _nhan // 4))                                      # đọc mấy câu cùng lúc. Một câu có thêm nhân CPU cũng không nhanh hơn, đọc 3 câu cùng lúc thì nhanh gấp đôi
 
 
 class AdamError(Exception):
@@ -88,7 +91,7 @@ def _load(giong=None):
         try:
             import numpy as np
             from vieneu._v3_turbo_engine.onnx_runtime_lite import OnnxV3LiteEngine
-            e = OnnxV3LiteEngine(checkpoint_path=d, onnx_dir=d, codec_dir=d)
+            e = OnnxV3LiteEngine(checkpoint_path=d, onnx_dir=d, codec_dir=d, threads=max(1, min(4, _nhan // 2)))
         except MemoryError:
             raise AdamError(f"máy không đủ RAM trống để chạy giọng {ten} (cần khoảng 2 GB)")
         except Exception as ex:
@@ -98,6 +101,30 @@ def _load(giong=None):
                   float(v["temperature"]) if "temperature" in v.files else 0.8)
         _eng, _dang = e, giong
     return _eng
+
+
+@contextlib.contextmanager
+def _muon(giong, stop, stopped):
+    """Mượn bộ giọng để đọc một câu -> (engine, giọng). Các câu đọc cùng lúc dùng chung một bộ giọng trong RAM; câu cần giọng khác thì chờ các câu kia đọc xong mới đổi."""
+    global _so_doc
+    giong = giong or MAC_DINH
+    with _ranh:
+        while _so_doc >= CUNG_LUC or _so_doc and (_eng is None or _dang != giong):
+            if stop and stop():
+                raise stopped()
+            _ranh.wait(0.3)
+        e, v = copy.copy(_load(giong)), _voice
+        _so_doc += 1
+    e._lock = threading.RLock()                            # khoá riêng cho từng câu, còn mô hình thì dùng chung
+    try:
+        yield e, v
+    finally:
+        with _ranh:
+            _so_doc -= 1
+            _ranh.notify_all()
+
+
+_chu = threading.Lock()                                    # bộ tách câu, phiên âm: làm lần lượt, rất nhanh
 
 
 def keo_nghi(x, k, sr=48000):
@@ -145,23 +172,24 @@ def chu_sai(x, chunk):
 
 
 def synth(text, stop=None, stopped=RuntimeError, giong=None):
-    """Trả về mảng float32 48 kHz. Mỗi lúc chỉ đọc 1 câu: engine đã dùng nhiều nhân CPU sẵn."""
-    with _lock:
-        e = _load(giong)
+    """Trả về mảng float32 48 kHz. Gọi được từ nhiều luồng, tối đa CUNG_LUC câu cùng lúc."""
+    g = GIONG[giong or MAC_DINH]
+    with _muon(giong, stop, stopped) as (e, (emb, codes, temp)):
         import numpy as np
         from vieneu_utils.core_utils import gaps_to_silence, join_audio_chunks
         from vieneu_utils.phonemize_text import normalize_to_chunks_v3_with_gaps
-        emb, codes, temp = _voice
-        chunks, gaps = normalize_to_chunks_v3_with_gaps(sua_chu(text), max_chars=256)
+        with _chu:
+            chunks, gaps = normalize_to_chunks_v3_with_gaps(sua_chu(text), max_chars=256)
+            am = [phien_am(c) for c in chunks]
         if not chunks:
             raise AdamError("không có chữ nào để đọc")
         wavs = []
-        for c in chunks:
+        for c, p in zip(chunks, am):
             if stop and stop():
                 raise stopped()
-            tot, truoc, lan = None, None, GIONG[_dang].get("soat", 1)
+            tot, truoc, lan = None, None, g.get("soat", 1)
             for _ in range(lan):
-                w = np.asarray(e.infer(phonemes=phien_am(c), speaker_emb=emb, ref_codes=codes, temperature=temp), np.float32).reshape(-1)
+                w = np.asarray(e.infer(phonemes=p, speaker_emb=emb, ref_codes=codes, temperature=temp), np.float32).reshape(-1)
                 sai = chu_sai(w, c) if lan > 1 else set()
                 if tot is None or len(sai) < len(tot[0]):
                     tot = sai, w
@@ -170,7 +198,7 @@ def synth(text, stop=None, stopped=RuntimeError, giong=None):
                 truoc = sai
             wavs.append(tot[1])
         x = join_audio_chunks(wavs, 48000, silence_ps=gaps_to_silence(gaps))
-        x = keo_nghi(x, GIONG[_dang]["nghi"])
+        x = keo_nghi(x, g["nghi"])
         if len(x):                                         # giọng mẫu không có gì trên 12 kHz: cắt bỏ phần đó cho sạch
             X = np.fft.rfft(x); f = np.fft.rfftfreq(len(x), 1 / 48000)
             x = np.fft.irfft(X * np.clip((12500 - f) / 1000, 0, 1), len(x)).astype(np.float32)

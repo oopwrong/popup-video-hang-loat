@@ -6,7 +6,7 @@ cd "$(dirname "$0")/.."
 ARCH="$(uname -m)"                     # arm64 (M1/M2/M3...) hoặc x86_64 (Intel)
 echo "== Build PopupVideo cho Mac ($ARCH) =="
 
-python3 -m pip install --upgrade pip pyinstaller pillow openpyxl edge-tts anthropic imageio-ffmpeg
+python3 -m pip install --upgrade pip pyinstaller pillow numpy openpyxl edge-tts anthropic imageio-ffmpeg
 
 # ffmpeg đi kèm app (để máy khác không phải cài). Ưu tiên file bạn tự đặt vào mac/bin/
 mkdir -p mac/bin
@@ -17,6 +17,7 @@ fi
 ROOT="$(pwd)"                          # dùng đường dẫn tuyệt đối vì PyInstaller tính tương đối theo thư mục --specpath
 ADD=(--add-binary "$ROOT/mac/bin/ffmpeg:.")
 [ -x mac/bin/ffprobe ] && ADD+=(--add-binary "$ROOT/mac/bin/ffprobe:.")   # không bắt buộc, thiếu thì app dùng ffmpeg
+for d in popup_san bieu_tuong; do ADD+=(--add-data "$ROOT/tool/$d:$d"); done              # bộ popup và biểu tượng nhỏ có sẵn
 
 rm -rf mac/build mac/dist
 python3 -m PyInstaller --noconfirm --clean --windowed --name PopupVideo \
@@ -30,6 +31,13 @@ PL="mac/dist/PopupVideo.app/Contents/Info.plist"
 
 # Ký "ad-hoc" để macOS cho mở (chưa có chữ ký Apple Developer)
 codesign --force --deep --sign - mac/dist/PopupVideo.app
+
+# Tự thử bản vừa build: xuất một video có đủ popup, câu hook, logo, biểu tượng. Chỉ in kết quả ra xem, không chặn việc đóng gói.
+T="$(mktemp -d)"
+mac/bin/ffmpeg -v error -y -f lavfi -i testsrc=s=720x1280:r=30:d=12 -f lavfi -i sine=d=12 -c:v libx264 -pix_fmt yuv420p -c:a aac "$T/a.mp4" || true
+perl -e 'alarm 400; exec @ARGV' "$ROOT/mac/dist/PopupVideo.app/Contents/MacOS/PopupVideo" --selftest "$T/a.mp4" "$T/b.mp4" || true
+echo "== Tự thử: $(cat "$T/b.mp4.txt" 2>/dev/null || echo 'không chạy được') =="
+rm -rf "$T"
 
 # Đóng gói .dmg có sẵn lối tắt Applications để kéo thả
 STAGE="mac/dist/dmg"; rm -rf "$STAGE"; mkdir -p "$STAGE" installer

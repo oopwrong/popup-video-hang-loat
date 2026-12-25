@@ -1,11 +1,11 @@
-"""Kiểu đọc bán hàng: nhấn giá, ưu đãi và câu kêu gọi mua trên giọng đã đọc xong. Chạy CPU, không cần mạng.
+"""Kiểu đọc bán hàng: nhấn câu hook, giá, ưu đãi và câu kêu gọi mua trên giọng đã đọc xong. Chạy CPU, không cần mạng.
 Cách làm: bộ dò chữ (Zipformer tiếng Việt, Apache 2.0) cho biết mỗi chữ nằm ở giây nào, rồi chỉ chỉnh cao độ, độ dài, độ to
 ở đúng cụm cần nhấn (TD-PSOLA). Chỗ không nhấn giữ nguyên từng mẫu âm thanh nên chất giọng không đổi."""
-import difflib, os, re, sys, threading, unicodedata
+import difflib, os, re, sys, threading, time, unicodedata
 
 SR = 48000
 GIONG = ("adam", "nu")                                    # giọng dùng được kiểu này
-VER = "nhan-1"                                             # đổi khi chỉnh cách nhấn -> file giọng lưu sẵn tự bỏ
+VER = "nhan-2"                                             # đổi khi chỉnh cách nhấn -> file giọng lưu sẵn tự bỏ
 so_cum = 0                                                 # số cụm đã nhấn ở lần đọc gần nhất (để tự kiểm tra)
 _SO = "không một hai ba bốn năm sáu bảy tám chín mười mươi mốt lăm tư trăm nghìn ngàn triệu tỷ rưỡi nửa lẻ linh phẩy".split()
 _N = r"(?:(?:" + "|".join(_SO) + r")\s+)"
@@ -27,6 +27,7 @@ TOI_DA = .45                                               # nhấn quá nhiều
 KIEU = {"vua": {3: (3.0, .25, 1.20, 4.0, .09), 2: (2.2, .18, 1.10, 3.0, .03), 1: (1.4, .12, 1.12, 1.8, .0), "nen": .95},
         "manh": {3: (4.2, .35, 1.26, 5.0, .12), 2: (3.0, .25, 1.12, 4.0, .05), 1: (2.0, .18, 1.15, 2.5, .0), "nen": .93}}
 # "nen": phần không nhấn đọc nhanh hơn một chút cho có nhịp
+HOOK = {"vua": (.9, .16, 1.0, 1.6, .13), "manh": (1.3, .22, 1.0, 2.2, .16)}     # câu mở đầu: đọc cao và to hơn phần sau, không rút ngắn, đọc xong ngừng một nhịp
 
 
 def _chu(t):
@@ -116,7 +117,7 @@ def _do_f0(x, thap, cao):
         k = lo + int(np.argmax(r[lo:hi] - .0006 * np.arange(hi - lo)))
         if r[k] > .45:
             q = r[k - 1] - 2 * r[k] + r[k + 1]
-            k += .5 * (r[k - 1] - r[k + 1]) / q if q else 0
+            k += float(np.clip(.5 * (r[k - 1] - r[k + 1]) / q, -.5, .5)) if q else 0     # đỉnh thật nằm giữa hai điểm đo liền nhau, xa hơn là do nhiễu
             j = i + n // h
             if j < len(F):
                 F[j] = sr / k
@@ -196,8 +197,8 @@ def chan_dinh(y, tran=.89):
     return (np.clip(y * np.interp(np.arange(len(y)), np.arange(k) * n + n / 2, g), -tran, tran)).astype(np.float32)
 
 
-def nhan(x, W, C, t, kieu="vua"):
-    """Chỉnh các cụm C (chỉ số chữ, mức) trong âm thanh x theo mốc t. Không chắc vị trí thì bỏ qua cụm đó."""
+def nhan(x, W, C, t, kieu="vua", hook=0):
+    """Chỉnh các cụm C (chỉ số chữ, mức) trong âm thanh x theo mốc t. Không chắc vị trí thì bỏ qua cụm đó. hook: câu mở đầu gồm mấy chữ, 0 là không nhấn câu mở đầu."""
     import numpy as np
     muc = KIEU[kieu]
     x = np.asarray(x, np.float32)
@@ -210,7 +211,13 @@ def nhan(x, W, C, t, kieu="vua"):
     F = _f0(x)
     st = np.where(F > 0, 12 * np.log2(np.maximum(F, 1) / (np.median(F[F > 0]) if (F > 0).any() else 1)), 0)
     cao, dai, to = np.zeros(len(x)), np.full(len(x), muc["nen"]), np.zeros(len(x))
-    nghi = []
+    nghi, day = [], np.interp(np.arange(len(x)), np.arange(len(st)) * (SR // 100), np.convolve(st, np.ones(5) / 5, "same"))         # day: chỗ này đang cao hay thấp hơn tầm giọng
+    if hook and t[hook] is not None and t[hook] > .5:
+        up, noi, keo, db, ng = HOOK[kieu]
+        j = ranh(t[hook])
+        hinh = np.minimum(1, np.arange(j, 0, -1) / (.22 * SR))      # hạ về bình thường ở chữ cuối câu, để câu sau vào không bị hẫng
+        cao[:j], dai[:j], to[:j] = hinh * (up + noi * np.clip(day[:j], -4, 4)), keo, hinh * db
+        nghi.append((j, ng))
     for a, b, m in C:
         if t[a] is None or t[b] is None or t[b] - t[a] < .12:
             continue
@@ -220,11 +227,10 @@ def nhan(x, W, C, t, kieu="vua"):
         up, noi, keo, db, ng = muc[m]
         k = np.linspace(0, 1, j - i)
         hinh = np.minimum(1, np.minimum(k / .12, (1 - k) / .18)) * (1 - .25 * k)     # lên nhanh, giữ, hạ dần về cuối cụm
-        vung = np.interp(np.arange(i, j), np.arange(len(st)) * (SR // 100), np.convolve(st, np.ones(5) / 5, "same"))
-        cao[i:j] = hinh * (up + noi * np.clip(vung, -6, 6))
+        cao[i:j] = np.maximum(cao[i:j], hinh * (up + noi * np.clip(day[i:j], -6, 6)))
         dai[i:j] = keo
-        to[i:j] = np.minimum(1, np.minimum(k / .08, (1 - k) / .12)) * db
-        if ng and a and t[a] - .02 > 0:
+        to[i:j] = np.maximum(to[i:j], np.minimum(1, np.minimum(k / .08, (1 - k) / .12)) * db)
+        if ng and a and t[a] - .02 > 0 and all(abs(i - v) > SR // 5 for v, _ in nghi):
             nghi.append((i, ng))
     q = np.hanning(2 * SR // 100 + 1)
     dai = np.convolve(np.pad(dai, SR // 100, "edge"), q / q.sum(), "valid")
@@ -249,14 +255,17 @@ def nhan(x, W, C, t, kieu="vua"):
 _FILES = ("encoder.int8.onnx", "decoder.onnx", "joiner.int8.onnx", "tokens.txt")
 _do, _khoa = None, threading.Lock()
 _BASE = os.path.dirname(os.path.abspath(sys.executable if getattr(sys, "frozen", False) else __file__))
+_nho = (None, 0.0, None)                                            # (hỏi ở đâu, lúc nào, câu trả lời)
 
 
 def folder():
-    """Thư mục bộ dò chữ, không có thì None (khi đó vẫn đọc được, chỉ là không nhấn)."""
-    for d in (os.environ.get("DO_CHU_DIR"), os.path.join(_BASE, "do_chu"), os.path.join(_BASE, "..", "..", "do_chu")):
-        if d and all(os.path.isfile(os.path.join(d, f)) for f in _FILES):
-            return os.path.abspath(d)
-    return None
+    """Thư mục bộ dò chữ, không có thì None (khi đó vẫn đọc được, chỉ là không nhấn). Bảng 300 video hỏi câu này cả nghìn lần mỗi lần vẽ, nên nhớ câu trả lời 2 giây rồi mới dò lại ổ đĩa."""
+    global _nho
+    hoi, nay = (os.environ.get("DO_CHU_DIR"), _BASE), time.monotonic()
+    if _nho[0] != hoi or nay - _nho[1] > 2:
+        co = (d for d in (hoi[0], os.path.join(_BASE, "do_chu"), os.path.join(_BASE, "..", "..", "do_chu")) if d and all(os.path.isfile(os.path.join(d, f)) for f in _FILES))
+        _nho = hoi, nay, next((os.path.abspath(d) for d in co), None)
+    return _nho[2]
 
 
 def moc_chu(x, dem=.3):
@@ -291,7 +300,7 @@ def bo_dau(text):
 def ap(x, text, danh_dau=(), kieu="vua"):
     """Nhấn kiểu bán hàng lên âm thanh x đã đọc từ text. Có trục trặc gì thì trả lại x nguyên vẹn: thà không nhấn còn hơn hỏng giọng."""
     global so_cum
-    import adam
+    import adam, cau_hook
     from vieneu_utils.phonemize_text import normalize_to_chunks_v3_with_gaps
     so_cum = 0
     if kieu not in KIEU or not folder():
@@ -299,12 +308,14 @@ def ap(x, text, danh_dau=(), kieu="vua"):
     try:
         tach = lambda t: normalize_to_chunks_v3_with_gaps(adam.sua_chu(t), max_chars=256)[0]
         W, C = tim_cum(tach(text), [" ".join(tach(d)) for d in danh_dau])
-        if not C:
+        dau = tim_cum(tach(cau_hook.cau_dau(text)))[0]
+        hook = len(dau) if 3 <= len(dau) <= 22 and len(dau) < .6 * len(W) and W[:len(dau)] == dau else 0            # cả bài chỉ có một câu thì không có gì để nổi hơn
+        if not C and not hook:
             return x
         t = khop(W, moc_chu(x), len(x) / SR)
         if sum(v is None for v in t) > .4 * len(t):        # nghe ra khác quá nhiều: mốc không đáng tin
             return x
-        y = nhan(x, W, C, t, kieu)
+        y = nhan(x, W, C, t, kieu, hook)
         so_cum = len(C)
         return y
     except Exception as e:

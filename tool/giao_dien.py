@@ -1,11 +1,13 @@
 """Bộ giao diện cho Windows: cỡ chữ, màu, nút bo góc. Chỉ đổi cách hiện, không đụng cách app chạy (Mac giữ giao diện gốc)."""
 import ctypes, os, sys
+import tkinter as tk
 from tkinter import ttk, font as tkfont
 from PIL import Image, ImageDraw, ImageTk
 
 WIN = sys.platform == "win32"
 NEN, TRANG, VIEN = "#f4f6f8", "#ffffff", "#c9d1d9"
-CHU, MO, XANH_CHU, DO = "#1c2733", "#55616e", "#067a43", "#b91c1c"
+CHU, MO, XANH_CHU, DO, CAM = "#1c2733", "#55616e", "#067a43", "#b91c1c", "#a65300"
+VANG = "#fff0b8"                                                    # nền tô câu hook trong ô lời đọc
 XANH, XANH_DAM, XANH_NHAT = "#0a8f4f", "#08733f", "#d5efe1"
 K = 1.0                                                             # độ phóng màn hình (1.25 = 125%)
 
@@ -193,3 +195,100 @@ def _nut_keo(mau):
     nut = _bo(px(18), px(18), px(9), mau, TRANG, 2 * K)
     im.paste(nut, (0, 0), nut)
     return im
+
+
+# ------------------------------------------------------------------ món dùng chung
+class VScroll(ttk.Frame):
+    def __init__(self, parent, width=None):
+        super().__init__(parent)
+        self.cv = tk.Canvas(self, highlightthickness=0, **({"width": width} if width else {}))
+        sb = ttk.Scrollbar(self, orient="vertical", command=self.cv.yview)
+        self.inner = ttk.Frame(self.cv)
+        self.inner.bind("<Configure>", lambda e: self.cv.configure(scrollregion=self.cv.bbox("all")))
+        # phải có sẵn bề rộng: để tự co theo chữ thì dòng chú thích và khung co giãn qua lại mãi không dừng
+        self.win = self.cv.create_window((0, 0), window=self.inner, anchor="nw", width=width or px(560))
+        self.cv.bind("<Configure>", lambda e: self.cv.itemconfigure(self.win, width=e.width))
+        self.cv.configure(yscrollcommand=sb.set)
+        sb.pack(side="right", fill="y")
+        self.cv.pack(side="left", fill="both", expand=True)
+
+    def day(self):
+        """Gọi sau khi xếp xong các món: trang ngắn hơn khung thì kéo cho đầy, món cuối trang giãn theo cửa sổ; dài hơn thì cuộn được."""
+        def gian(e=None):
+            self.cv.itemconfigure(self.win, height=max(self.inner.winfo_reqheight(), self.cv.winfo_height()))
+        for w in (self.cv, *self.inner.winfo_children()):
+            w.bind("<Configure>", gian, add="+")
+
+    def hien(self, w):
+        """Cuộn cho món này lên gần mép trên."""
+        self.update_idletasks()
+        y, cao = -px(8), self.inner.winfo_height()
+        while w is not self.inner:
+            y, w = y + w.winfo_y(), w.master
+        if cao > self.cv.winfo_height():
+            self.cv.yview_moveto(max(0, y) / cao)
+
+    @staticmethod
+    def on_wheel(e):
+        """Lăn chuột ở bất kỳ đâu trong vùng cuộn đều cuộn được (gắn 1 lần cho cả app)."""
+        w = e.widget
+        if not isinstance(w, tk.Misc):
+            return
+        if isinstance(w, (tk.Text, tk.Listbox, ttk.Treeview)) and w.yview() != (0.0, 1.0):
+            return                                                 # ô này tự cuộn nội dung của nó
+        while w is not None and not isinstance(w, VScroll):
+            w = w.master
+        if w is not None and w.cv.yview() != (0.0, 1.0):
+            w.cv.yview_scroll(int(-e.delta if sys.platform == "darwin" else -e.delta / 120), "units")
+
+
+class PrimaryMac(tk.Label):
+    """Nút chính có màu trên Mac (nút thường của Mac không cho đổi màu)."""
+    BG, HOVER, OFF = "#0a8f4f", "#0b7a45", "#a9b8b0"
+
+    def __init__(self, parent, text, command):
+        super().__init__(parent, text=text, bg=self.BG, fg="white", font=("Segoe UI", 10, "bold"), padx=14, pady=5,
+                         cursor="hand2", takefocus=1, highlightthickness=1)
+        self.command, self.off = command, False
+        self.bind("<ButtonRelease-1>", lambda e: self.invoke() if 0 <= e.x < self.winfo_width() and 0 <= e.y < self.winfo_height() else None)
+        self.bind("<Return>", lambda e: self.invoke())
+        self.bind("<space>", lambda e: self.invoke())
+        self.bind("<Enter>", lambda e: self.off or self.configure(bg=self.HOVER))
+        self.bind("<Leave>", lambda e: self.off or self.configure(bg=self.BG))
+
+    def invoke(self):
+        if not self.off:
+            self.command()
+
+    def state(self, spec):
+        self.off = "disabled" in spec
+        self.configure(bg=self.OFF if self.off else self.BG, cursor="arrow" if self.off else "hand2")
+
+
+class PrimaryWin(ttk.Button):
+    """Nút chính màu xanh, bo góc như các nút khác."""
+    def __init__(self, parent, text, command):
+        super().__init__(parent, text=text, command=command, style="Chinh.TButton", cursor="hand2")
+
+
+Primary = PrimaryWin if WIN else PrimaryMac
+
+
+def note(parent, text="", color=MO, **kw):
+    """Dòng chữ tự xuống hàng theo độ rộng thật, không bị cắt. Nhớ pack(fill="x") hoặc grid(sticky="we")."""
+    lb = ttk.Label(parent, text=text, foreground=color, **kw)
+    lb.bind("<Configure>", lambda e: lb.configure(wraplength=max(60, e.width - 4)))
+    return lb
+
+
+def group(parent, text):
+    """Khối có viền và tiêu đề, gom những thứ liên quan vào một chỗ."""
+    return ttk.LabelFrame(parent, text=text, padding=(px(12), px(6), px(12), px(8)))
+
+
+def nap_chu(t, s):
+    """Thay chữ trong ô bằng code. Xoá luôn lịch sử hoàn tác, nếu không Ctrl+Z sẽ lôi chữ của video khác về."""
+    t.delete("1.0", "end")
+    t.insert("1.0", s)
+    t.edit_reset()
+    t.edit_modified(False)

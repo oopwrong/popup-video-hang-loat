@@ -1,15 +1,15 @@
 # Popup Video Hàng Loạt
 
-Tool chèn popup (màu + chữ + logo) hàng loạt vào video. Popup do bạn tự thiết kế (PNG), app chèn chữ ngẫu nhiên từ danh sách, chèn ở đầu / giữa / cuối video.
+Tool chèn popup, giọng đọc, câu hook hàng loạt vào video. App có sẵn 11 bộ popup (mỗi bộ gồm thẻ đầu, giữa, cuối video và nhãn giá suốt video), tự căn theo hình của từng video; popup tự thiết kế (PNG) cũng dùng được.
 
 ## Đi theo 5 bước
 Thanh 5 bước nằm trên cùng, làm từ trái sang phải. Góc dưới bên phải luôn có đúng một nút xanh, bấm nút đó là làm xong việc của bước đang mở và sang bước kế. Bấm thẳng vào tên bước để mở bước đó lúc nào cũng được.
 
 1. **Video**: dán list link TikTok (app tải bản không watermark), hoặc thêm video, cả thư mục có sẵn trong máy, hoặc trộn video.
 2. **Kịch bản**: chọn «AI viết» hoặc «Tự thêm». Chọn xong thì phần giọng đọc hiện ngay bên dưới. Viết xong bấm từng video ở bảng để xem, sửa.
-3. **Popup**: thêm file PNG, đặt khung chữ và logo. Tích Đầu, Giữa, Cuối để chọn chỗ chèn.
-4. **Cài đặt**: vị trí và giờ hiện popup, tiếng video, nhạc nền, phóng hình, tốc độ, logo, watermark, biểu tượng nhỏ.
-5. **Xuất**: chọn thư mục lưu, tích chép vào Google Drive nếu cần. Nên bấm «Xuất thử 1 video rồi mở xem» trước, ổn rồi hãy xuất hết.
+3. **Popup**: tích Đầu, Giữa, Cuối, Suốt video để chọn chỗ chèn, rồi chọn một bộ có sẵn hoặc thêm file PNG của bạn. Kéo thẳng trên hình để chỉnh từng video.
+4. **Cài đặt**: giờ hiện popup, tiếng video, nhạc nền, phóng hình, tốc độ, logo, watermark, biểu tượng nhỏ.
+5. **Xuất**: chọn thư mục lưu, tích chép vào Google Drive nếu cần. App soi quy định TikTok Shop trước, chữ nào vi phạm rõ thì chặn xuất video đó. Nên bấm «Xuất thử 1 video rồi mở xem» trước, ổn rồi hãy xuất hết.
 
 - Bảng bên trái luôn hiện. Bấm đúp vào một video: ở bước Xuất thì mở **video đã xuất**, ở các bước khác thì mở kịch bản của video đó. Muốn xem video gốc thì bấm chuột phải.
 - Dòng đỏ là chữ dài hơn khung popup, hoặc video bị lỗi (lý do ghi dưới bảng).
@@ -19,25 +19,47 @@ Thanh 5 bước nằm trên cùng, làm từ trái sang phải. Góc dưới bê
 - Màu, cỡ chữ nằm trong `tool/giao_dien.py`, thanh bước ở `tool/luong.py`, chỉ áp dụng màu trên Windows. Thử ở màn hình phóng 150%: đặt biến môi trường `POPUP_DPI=144`.
 - Thử tự động: `python test_giao_dien.py`, `python test_luong.py 1` (rồi `2`, `4`, `5`). Phần 3 bấm mọi nút của từng bước: `python test_luong.py 3 video` (rồi `content`, `popup`, `set`, `run`, `trộn`, `"kịch bản"`).
 
+## Popup có sẵn, tự căn theo từng video (bước Popup)
+- 11 bộ, mỗi bộ bốn loại thẻ cùng kiểu: đầu video (tiêu đề, mô tả), giữa video (một điểm hay của sản phẩm), cuối video (nhắc bấm giỏ hàng) và nhãn giá nhỏ hiện suốt video. Màu dịu, thẻ tự co theo chữ, giá được tô nổi.
+- «Tự căn theo hình từng video» (mặc định): app xem hình lúc popup hiện, chọn chỗ ít che nhất, né khuôn mặt, né chi tiết nổi, rồi chọn cỡ và màu chữ dễ đọc trên nền đó. Tắt đi thì mọi video giống nhau.
+- Muốn tự tay chỉnh một video: kéo popup hoặc kéo góc ngay trên hình; đổi vị trí tiêu đề, mô tả, cỡ chữ, màu chữ, font ở «Chỉnh kỹ hơn». Vừa ý thì bấm «Đặt mọi video giống video này».
+- Mọi thứ nằm trong vùng an toàn của TikTok (chỗ không bị nút và chữ của TikTok che). Ở khung 1080x1920: ngang 120 tới 840, dọc 252 tới 1280. Tích «Hiện vùng an toàn TikTok» để thấy trên hình.
+- Lên từ bản 1.8: popup màu cũ đi kèm app được đổi sang bộ mới, video đã xuất ghi «cần xuất lại». Muốn giữ popup cũ thì bấm «Dùng lại popup cũ» ở bước Popup. Popup bạn tự thêm thì giữ nguyên.
+- Vẽ lại bộ popup: sửa `tool/ve_popup.py` rồi chạy `python tool/ve_popup.py`. Thử tự động: `python test_popup.py 1` (tới `5`), `python test_gia.py`, `python test_nang_cap.py`.
+
+## Câu hook
+- Câu đầu tiên của lời đọc là câu hook: hiện chữ to trên hình lúc giọng đang đọc câu đó, giọng nhấn mạnh hơn, đọc xong thì biến mất rồi popup đầu mới hiện. Tắt ở ô «Hiện câu hook nổi trên hình» (bước Kịch bản).
+- AI viết câu hook ngắn, vào thẳng giá, nỗi băn khoăn hay điểm hay nhất của sản phẩm.
+- Thử tự động: `python test_hook.py 1` (tới `3`).
+
+## Soi quy định TikTok Shop
+- App soi lời đọc, tiêu đề, mô tả, chữ popup theo quy định cho video gắn giỏ hàng: giá và ưu đãi không có trong thông tin sản phẩm, cam kết tuyệt đối («tốt nhất», «số 1», «100%»), công dụng chữa bệnh, giảm cân, kéo khách ra ngoài TikTok, mượn tên thương hiệu lớn, viết lách để né lọc…
+- Chỗ tô đỏ là từ bị cấm: phải sửa thì mới xuất được video đó. Chỗ tô cam chỉ được nói khi đúng sự thật, app hỏi một lần trước khi xuất. Bấm «Tới chỗ đó» để mở đúng ô cần sửa.
+- AI được dặn các quy định này trước khi viết; viết xong app soi lại, còn vi phạm thì bắt viết lại.
+- App chỉ soi được **chữ**. Đăng lại video của người khác vẫn bị coi là nội dung không nguyên bản dù đã sửa, nên chỉ dùng video bạn có quyền dùng. Giá trên video phải đúng giá đang bán, và nhớ bật nhãn nội dung AI khi đăng. Soi đạt không có nghĩa là chắc chắn không bị phạt.
+- Danh sách quy định nằm trong `tool/chinh_sach.py`, kèm ngày và mã bài của Trung tâm Học viện TikTok Shop. Thử tự động: `python test_chinh_sach.py`, `python test_soi_app.py 1` (tới `3`).
+
 ## Tải từ TikTok và AI viết kịch bản
 - Bước Video: dán danh sách link (link dài, link rút gọn vt./vm., hoặc mã video). Link hỏng ở lại trong ô kèm lý do, thử lại hoặc bỏ được; các video khác vẫn đi tiếp.
 - Bước Kịch bản, «AI viết»: nhập thông tin sản phẩm và keyword. AI (Gemini hoặc Claude) xem 6 khung hình của từng video rồi viết lời đọc, tiêu đề, mô tả. Viết xong app dừng lại cho xem và sửa.
 - Muốn chạy thẳng tới lúc xuất xong thì tích «Chạy một mạch» (phải có popup sẵn).
 - Mỗi lượt dùng chung một thông tin sản phẩm, nên mỗi loại sản phẩm làm riêng một lô.
-- AI chỉ được dùng con số và ưu đãi có trong ô thông tin sản phẩm hoặc keyword. App soi lại từng con số, đọc thử voice và đo chữ trong khung; chưa đạt thì cho AI sửa, tối đa 3 lần viết.
+- AI chỉ được dùng con số và ưu đãi có trong ô thông tin sản phẩm hoặc keyword. App soi lại từng con số, quy định TikTok Shop, đọc thử voice và đo chữ trong khung; chưa đạt thì cho AI sửa, tối đa 3 lần viết.
+- AI viết 3 tới 5 video cùng lúc. Mỗi video có một mã riêng, AI phải ghi lại đúng mã đó, sai mã thì app bỏ bài và cho viết lại, nên nội dung không lẫn sang video khác. Hai video cũng không trùng câu hook hay tiêu đề.
+- Hết lượt Gemini miễn phí trong ngày thì app tự hẹn giờ viết tiếp video còn thiếu lúc Google cấp lượt mới, cứ để app mở. Video đã viết xong giữ nguyên.
 - App chỉ viết cho video chưa có kịch bản, không đụng tới chữ bạn đã sửa. Muốn viết lại thì chọn video ở bảng rồi chọn «Viết lại video đang chọn ở bảng».
 - Chọn model ở ô «Model AI», mỗi loại dùng một API key riêng và app nhớ key của từng loại:
   - **Gemini 3.1 Pro**: key tạo ở aistudio.google.com/apikey, phải bật thanh toán, trả theo lượng dùng.
-  - **Gemini Helium (miễn phí)**: key tạo ở cùng trang, trong project chưa bật thanh toán. Google giới hạn số lần gọi mỗi phút và mỗi ngày nên app làm từng video một; Google được dùng nội dung gửi lên để cải thiện sản phẩm. Dán key đã bật thanh toán vào đây thì vẫn bị tính tiền, app sẽ nhắc.
+  - **Gemini Helium (miễn phí)**: key tạo ở cùng trang, trong project chưa bật thanh toán. Google giới hạn số lần gọi mỗi phút và mỗi ngày, app tự giữ nhịp cho vừa. Dán được tối đa 5 key, mỗi dòng một key, app chia video cho các key chạy cùng lúc. Google tính giới hạn theo project chứ không theo key: các key cùng một project dùng chung một phần lượt. Điều khoản của Google không cho lách giới hạn, nên đừng lập nhiều tài khoản chỉ để lấy thêm lượt miễn phí; cần nhanh hơn thì dùng key trả tiền. Google được dùng nội dung gửi lên để cải thiện sản phẩm. Dán key đã bật thanh toán vào đây thì vẫn bị tính tiền, app sẽ nhắc.
   - **Claude Opus 5.6, Sonnet 5.6, Haiku 5.5**: key tạo ở platform.claude.com/settings/keys, nạp tiền trước, trả theo lượng dùng.
 - Key lưu trên máy ở `gemini.json`, `gemini_free.json`, `claude.json`, Windows mã hoá theo tài khoản, không đưa lên GitHub. Dán nhầm key của hãng khác thì app báo ngay, không gửi đi.
 - Tải video qua dịch vụ tikwm.com: dịch vụ này ngừng thì không tải được, phần còn lại của app vẫn chạy. Chỉ dùng video bạn có quyền dùng lại.
 - Google Drive (bước Xuất): cần cài Google Drive cho máy tính. App chép video vào thư mục Drive (chia theo ngày), app của Google tự tải lên mây.
-- Thử tự động: `python test_tu_dong.py 1` (rồi `2`, `3`, `4`), không cần mạng, không tốn tiền.
+- Thử tự động: `python test_tu_dong.py 1` (rồi `2`, `3`, `4`), `python test_song_song.py 1` (tới `3`), không cần mạng, không tốn tiền.
 
 ## Biểu tượng nhỏ (bước Cài đặt)
-- Chọn một thư mục ảnh PNG nền trong. Mỗi video tự bốc vài cái, hiện rồi biến mất ở chỗ và lúc ngẫu nhiên, né popup và logo. «Đổi chỗ khác» để xếp lại.
-- Mặc định 5 cái rải từ đầu tới cuối, mỗi cái 1,5 giây, có lúc trống. Tích «Hiện nối tiếp» thì phủ kín cả video, số lượng tự tính (tối đa 60).
+- Có sẵn bộ hình vẽ mờ (sao, tim, hoa, nơ…). Hình hiện dần rồi tan dần quanh viền video, trôi nhẹ, né popup, câu hook và logo; thỉnh thoảng có một cái ở giữa video. Độ mờ, cỡ, số lượng chỉnh được, cả video tối đa 48 lượt hiện nên không bị rối.
+- Dùng ảnh của bạn thì chọn thư mục PNG nền trong. «Đổi chỗ khác» để xếp lại.
 - Logo chìm để đánh dấu video của mình: chọn logo rồi đặt độ đậm khoảng 5–10%.
 
 ## Phóng to / thu nhỏ hình video (bước Cài đặt)
@@ -53,17 +75,18 @@ Thanh 5 bước nằm trên cùng, làm từ trái sang phải. Góc dưới bê
 ## Watermark (bước Cài đặt)
 - Logo của mình nghiêng chéo, rải 1–12 cái (mặc định 5) khắp khung, hiện suốt video, nằm trên cả popup. Để trống ô logo thì dùng logo chính.
 - Xếp «So le khắp khung» hoặc «Thẳng đường chéo»; chỉnh được độ nghiêng, cỡ, độ đậm.
-- Thử tự động: `python test_watermark.py`, `python test_bieu_tuong.py`.
+- Thử tự động: `python test_watermark.py`, `python test_bieu_tuong.py 1` (rồi `2`).
 
 ## Giọng đọc AI (bước Kịch bản)
-- **Adam (mặc định)**: chạy hẳn trên máy, miễn phí, không cần mạng, không gửi chữ đi đâu. Cần Windows 64-bit, khoảng 2 GB RAM trống; không cần card đồ họa. Bộ giọng là thư mục `giong_adam` cạnh app (540 MB), bộ cài đã kèm sẵn.
+- **Adam (mặc định)**: chạy hẳn trên máy, miễn phí, không cần mạng, không gửi chữ đi đâu. Cần Windows 64-bit, khoảng 2 GB RAM trống; không cần card đồ họa. Bộ giọng là thư mục `giong_adam` cạnh app (540 MB), bộ cài đã kèm sẵn. Trên Windows, phần đọc chạy ở một tiến trình riêng nên cửa sổ app không đứng hình lúc nạp giọng; để không 5 phút thì tự đóng, trả lại RAM.
 - **Kiểu đọc của Adam và Nữ bán hàng**: «Bán hàng» (mặc định) tự nhấn giá, giảm giá, mua tặng, miễn phí, đặt ngay; giá cũ không nhấn. Muốn tự chọn thì đặt chữ giữa hai dấu sao: `vải *siêu mềm* luôn`. «Kể chuyện» đọc đều. Cần thư mục `do_chu` (74 MB) cạnh app để dò vị trí từng chữ.
 - **Nữ bán hàng**: giọng nữ nhấn nhá kiểu bán hàng, cũng chạy hẳn trên máy như Adam, nhịp đọc nhanh hơn. Đọc xong app tự nghe lại, sai chữ thì đọc lại (tối đa 3 lần), nên có câu lâu hơn Adam. Bộ giọng là thư mục `giong_nu` (540 MB), bộ cài đã kèm sẵn.
 - ElevenLabs: bấm nút «ElevenLabs» ở phần Giọng đọc, dán API key (không cần đăng nhập trong app). Key lưu ở `eleven.json` trên máy, không đưa lên GitHub.
 - Edge TTS: giọng Việt miễn phí (cần mạng, chữ được gửi lên máy chủ Microsoft; không phải API chính thức nên có lúc chậm hoặc lỗi).
 - Mỗi video một nội dung đọc, tách riêng khỏi popup đầu / giữa / cuối; chọn được giây bắt đầu đọc. Để trống = không đọc. App chỉ đọc nội dung này, không bao giờ đọc tiêu đề, mô tả trên popup.
-- App báo voice dài bao nhiêu giây so với video và nên viết khoảng bao nhiêu ký tự (trung bình ~17 ký tự/giây ở tốc độ 0%, giọng Nữ bán hàng ~20). Số giây là ước tính cho tới khi bấm «Nghe lời đọc này».
+- App báo voice dài bao nhiêu giây so với video và nên viết khoảng bao nhiêu ký tự (trung bình ~17 ký tự/giây ở tốc độ 0%, giọng Nữ bán hàng ~20). Số giây là ước tính cho tới khi bấm «Nghe lời đọc này». Đọc xong mà còn từ 3 giây hình trở lên không có tiếng gì thì app nhắc, để viết dài thêm hoặc bật nhạc nền.
 - «Tiếng gốc của video» (bước Cài đặt): mặc định video nào có giọng đọc thì tắt hẳn tiếng gốc, video không có thì giữ nguyên. Có thể đổi thành tắt ở mọi video, hoặc giữ và tự nhỏ lại khi đọc.
+- Thử tự động: `python test_adam.py`, `python test_doc_san.py 1` (tới `3`), `python test_may_doc.py`.
 
 ## Nhạc nền (bước Cài đặt)
 - Chọn 1 bài hoặc cả thư mục (mp3, m4a, aac, wav, flac, ogg, opus, wma). Chọn thư mục thì chia đều các bài cho các video; mỗi video giữ bài của nó cho tới khi đổi thư mục, nên chạy lại không bị xuất lại.
@@ -96,7 +119,7 @@ Thanh 5 bước nằm trên cùng, làm từ trái sang phải. Góc dưới bê
 
 ## Tải về
 Vào mục **Releases** của repo này, lấy bản mới nhất (số phiên bản hiện trên tiêu đề cửa sổ app):
-- **Windows 64-bit**: `PopupVideo_Setup_1.8.exe` (khoảng 1,3 GB vì kèm sẵn hai giọng đọc). Cài đè được lên bản 1.5, 1.6, 1.6.1, 1.6.2, 1.6.3, 1.6.4, 1.7 và 1.7.1, giữ nguyên dữ liệu. Bản 1.0 nằm ở thư mục khác nên vẫn còn, không dùng nữa thì tự gỡ.
+- **Windows 64-bit**: `PopupVideo_Setup_1.9.exe` (khoảng 1,3 GB vì kèm sẵn hai giọng đọc). Tắt app rồi cài đè lên bản 1.5 tới 1.8, giữ nguyên dữ liệu. Bản 1.0 nằm ở thư mục khác nên vẫn còn, không dùng nữa thì tự gỡ.
 - **macOS**: `PopupVideo_mac_arm64.dmg` (Mac chip M) hoặc `PopupVideo_mac_x86_64.dmg` (Mac Intel). Lần đầu mở: chuột phải → Open. Bản Mac không có giọng Adam và Nữ bán hàng, chỉ dùng Edge TTS hoặc ElevenLabs.
 
 ## Chạy từ mã nguồn
@@ -117,6 +140,7 @@ Xem `mac/HUONG_DAN_MAC.md` để build bản Mac.
 - Chạy bài thử: `python test_ra_soat.py 1`, `python test_ra_soat.py 2`.
 
 ## Phiên bản
+- **1.9** (25/12/2026): 11 bộ popup mới màu dịu cho đầu, giữa, cuối video và nhãn giá suốt video; popup, tiêu đề, mô tả tự căn theo hình từng video trong vùng an toàn TikTok, né khuôn mặt, kéo chỉnh được ngay trên hình. Câu hook hiện nổi và được đọc nhấn. Soi quy định TikTok Shop cho video gắn giỏ hàng, chữ vi phạm rõ thì chặn xuất. AI viết tiêu đề ngắn trúng giá hoặc điểm hay của sản phẩm, viết 3 tới 5 video cùng lúc, dùng được tới 5 key Gemini miễn phí, hết lượt thì tự hẹn giờ viết tiếp. Biểu tượng nhỏ vẽ lại, mờ, quanh viền. Đọc sẵn giọng trong lúc xuất nên xuất nhanh hơn khoảng 3 lần (đo với 3 video: 31 giây còn 10,6 giây). Sửa lỗi app đứng hình vài giây lúc nạp giọng đọc, đọc sai «1 triệu rưỡi» thành 1.000.000đ và popup chồng nhau ở video ngắn.
 - **1.8** (25/12/2026): gộp cả app thành một luồng 5 bước nối liền: Video, Kịch bản, Popup, Cài đặt, Xuất, mỗi lúc một nút xanh để đi tiếp. Bấm đúp ở bước Xuất mở đúng video đã xuất (trước đây mở nhầm video gốc cùng tên). Thêm «Xuất thử 1 video rồi mở xem», cột Trạng thái ghi rõ video nào chưa xuất, cần xuất lại. Sửa lỗi báo hỏng oan khi OneDrive, trình diệt virus hay trình xem video đang giữ file. App không còn khựng trong lúc xuất, khung xem trước vẽ nhanh gấp đôi.
 - **1.7.1** (24/12/2026): AI viết kịch bản chọn được Gemini 3.1 Pro, Gemini miễn phí hoặc Claude, mỗi loại một API key; cửa sổ «Từ link TikTok» hiện đủ ô trên màn hình nhỏ.
 - **1.7** (24/12/2026): thêm làm tự động từ link TikTok (tải video, AI viết voice, tiêu đề, mô tả, xuất) và tự chép video đã xuất vào Google Drive.

@@ -181,7 +181,6 @@ def lam(cfg, kb, paths, da_dung, out_dir, stamp, stop, bao):
     co = [(p, d / nhanh) for p, d in src if _khoa(p) not in da_dung]
     vid = sorted((d, j) for j, (_, d) in enumerate(co))
     ngoai = f"BỎ QUA: voice ngoài khoảng {cfg['kb_min']:g}–{cfg['kb_max']:g} giây"
-    may = cfg["voice_engine"] in AD.GIONG                          # giọng trên máy đọc lần lượt, giọng qua mạng đọc vài cái cùng lúc
 
     def doc(i):
         if stop():
@@ -192,7 +191,7 @@ def lam(cfg, kb, paths, da_dung, out_dir, stamp, stop, bao):
     def doc_lo(lo):
         """Đọc một lô kịch bản, ghi số giây thật vào giay."""
         truoc = len(giay) + len(hong - set(giay))
-        with ThreadPoolExecutor(max_workers=1 if may else 3) as ex:
+        with ThreadPoolExecutor(max_workers=AD.CUNG_LUC if cfg["voice_engine"] in AD.GIONG else 3) as ex:
             futs = {ex.submit(doc, i): i for i in lo}
             for n, fut in enumerate(as_completed(futs), 1):
                 i = futs[fut]

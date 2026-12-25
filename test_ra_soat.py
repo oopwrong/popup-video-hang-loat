@@ -23,6 +23,7 @@ def ma_tieng(p): return subprocess.run(["ffprobe", "-v", "error", "-select_strea
 
 if "1" in PHAN: os.environ["CUDA_VISIBLE_DEVICES"] = "-1"          # giả làm máy không có card NVIDIA
 import app as A, engine as E, kich_ban as KB, voice as V
+E.DEFAULT_CFG.update(seg_mid_on=False, seg_end_on=False, seg_all_on=False, hook_on=False, popup_pos="Sát đáy"); E.bo_san = lambda *a: []             # thử các phần có từ trước: tắt món mới của bản 1.9, món mới có bộ thử riêng
 from PIL import Image
 A.STATE = D + "/project.json"; A.DEFAULT_OUT = D + "/xuat"
 Image.new("RGBA", (1080, 700), (200, 0, 0, 255)).save(D + "/p.png"); Image.new("RGBA", (1080, 500), (0, 0, 200, 255)).save(D + "/p2.png"); Image.new("RGBA", (600, 300), (250, 200, 0, 255)).save(D + "/logo.png")

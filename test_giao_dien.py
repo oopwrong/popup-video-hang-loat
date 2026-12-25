@@ -2,6 +2,7 @@
 import glob, os, shutil, subprocess, sys, tempfile, time; import faulthandler; faulthandler.dump_traceback_later(100, exit=True)      # kẹt quá 100 giây thì in ra đang đứng ở đâu
 GOC = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.join(GOC, "tool"))
 import app as A, engine as E, mixer as M
+E.DEFAULT_CFG.update(seg_mid_on=False, seg_end_on=False, seg_all_on=False, hook_on=False, popup_pos="Sát đáy"); E.bo_san = lambda *a: []             # thử các phần có từ trước: tắt món mới của bản 1.9, món mới có bộ thử riêng
 from PIL import Image, ImageDraw
 D = tempfile.mkdtemp(prefix="thu_gd_"); A.STATE = os.path.join(D, "project.json"); A.DEFAULT_OUT = os.path.join(D, "xuat"); dat = hong = 0
 

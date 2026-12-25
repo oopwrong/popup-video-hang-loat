@@ -1,5 +1,5 @@
 """Engine: dựng popup (PNG do người dùng thiết kế + chữ), logo và ghép vào video bằng ffmpeg."""
-import json, os, re, ssl, subprocess, sys, tempfile, threading, time
+import copy, functools, json, os, re, ssl, subprocess, sys, tempfile, threading, time
 from PIL import Image, ImageDraw, ImageFont
 import phong as P
 
@@ -18,7 +18,7 @@ if getattr(sys, "frozen", False):
     DATA_DIR = (os.path.join(os.path.expanduser("~"), "Library", "Application Support", "PopupVideo")
                 if IS_MAC else BASE)
 else:
-    BASE = os.path.dirname(os.path.abspath(__file__))
+    BASE = _bundle = os.path.dirname(os.path.abspath(__file__))
     DATA_DIR = BASE
 os.makedirs(DATA_DIR, exist_ok=True)
 FONT_DIR = os.path.join(DATA_DIR, "fonts")
@@ -33,8 +33,8 @@ BOLD_FALLBACKS = ["arialbd.ttf", "Arial Bold.ttf", "DejaVuSans-Bold.ttf", "Helve
 STD_POPUP_W = 1080                       # chuẩn: popup rộng 1080px
 KINDS = ["title", "desc", "date", "source"]
 KIND_NAMES = {"title": "Tiêu đề", "desc": "Mô tả", "date": "Ngày đăng", "source": "Nguồn"}
-SEGS = ["start", "mid", "end"]
-SEG_NAMES = {"start": "Đầu video", "mid": "Giữa video", "end": "Cuối video"}
+SEGS = ["start", "mid", "end", "all"]                               # all: nhãn nhỏ (thường là giá) hiện từ đầu tới cuối
+SEG_NAMES = {"start": "Đầu video", "mid": "Giữa video", "end": "Cuối video", "all": "Suốt video"}
 SAMPLE_TEXT = "Khoảnh khắc vô tình lướt qua khiến nhiều người phải suy ngẫm về cuộc sống hôm nay "
 
 _font_cache = {}
@@ -96,19 +96,75 @@ def new_popup_cfg(path):
     return {"file": path, "on": True, "logos": [], "zones": {k: default_zone(k, pw, ph) for k in KINDS}}
 
 
+POPUP_SAN = os.path.join(_bundle, "popup_san")                      # bộ popup đi kèm app, vẽ bằng ve_popup.py
+
+
+VAI = {"start": "dau", "mid": "giua", "end": "cuoi", "all": "gia"}  # phần nào của video thì dùng loại thẻ nào trong bộ
+_san = {}
+
+
+def bo_san(seg="start"):
+    """Bộ popup có sẵn cho một phần của video. thuc: vẽ đúng cỡ trên khung 1080, không kéo rộng hết video. gian, ngang: các đoạn được co kéo để thẻ vừa chữ, phần còn lại (góc bo, hoạ tiết) giữ nguyên.
+    kieu: thẻ cùng kiểu thì cùng số, để một video dùng chung một kiểu từ đầu tới cuối."""
+    if not _san:
+        try:
+            with open(os.path.join(POPUP_SAN, "khung.json"), encoding="utf-8") as fh:
+                bo = json.load(fh)
+        except (OSError, ValueError):
+            return []
+        for ten, q in sorted(bo.items()):
+            f = os.path.join(POPUP_SAN, ten)
+            if os.path.isfile(f):
+                z = {k: q[k] for k in ("title", "desc")}
+                x, y, w, h = z["desc"]["box"]
+                nua = (w - 20) // 2
+                for i, k in enumerate(("date", "source")):          # tắt sẵn, bật lên thì nằm thành một hàng nhỏ dưới mô tả
+                    z[k] = dict(z["desc"], enabled=False, box=[x + i * (nua + 20), y + h + 6, nua, 34], max_size=28, min_size=22)
+                _san.setdefault(q["vai"], []).append({"file": f, "san": ten, "on": True, "logos": [], "thuc": True, "zones": z,
+                                                      **{k: q[k] for k in ("ten", "kieu", "vai", "co", "gian", "ngang", "cach", "ke", "hep", "ic", "lo") if k in q}})
+    return copy.deepcopy(_san.get(VAI[seg], []))
+
+
+# ------------------------------------------------------------------ vùng an toàn TikTok
+# Phần màn hình 9:16 không bị tên, chú thích, nút tim, giỏ hàng của TikTok đè lên: (trái, trên, phải, dưới). Dải sát mép trên rộng hơn về bên phải.
+AN_TOAN, AN_TOAN_DAI = (60 / 540, 126 / 960, 420 / 540, 640 / 960), (480 / 540, 180 / 960)
+
+
+def vung_an_toan(vw, vh):
+    """(vùng chính, dải trên), mỗi cái là (x0, y0, x1, y1) theo pixel video. Video không đúng 9:16 thì TikTok đặt giữa màn hình, hai bên hoặc trên dưới để đen.
+    Video ngang, video vuông không chạm tới dải trên thì dải đó lấy luôn vùng chính."""
+    mw, mh = (vw, vw * 16 / 9) if vw * 16 >= vh * 9 else (vh * 9 / 16, vh)
+    lx, ly, le = (mw - vw) / 2, (mh - vh) / 2, 0.03 * min(vw, vh)
+
+    def o(x0, y0, x1, y1):
+        return round(max(le, x0 * mw - lx)), round(max(le, y0 * mh - ly)), round(min(vw - le, x1 * mw - lx)), round(min(vh - le, y1 * mh - ly))
+    chinh, dai = o(*AN_TOAN), o(*AN_TOAN[:2], *AN_TOAN_DAI)
+    return chinh, dai if dai[3] > dai[1] else chinh
+
+
+def trong_vung(rect, vw, vh, tha=0.008):
+    """Khung (x, y, rộng, cao) có nằm trọn trong vùng an toàn không, cho lệch một chút xíu."""
+    x, y, w, h = rect
+    e = tha * vw
+    return any(x >= x0 - e and y >= y0 - e and x + w <= x1 + e and y + h <= y1 + e for x0, y0, x1, y1 in vung_an_toan(vw, vh))
+
+
 VOICE_STYLE = ["Bán hàng (nhấn giá, ưu đãi)", "Kể chuyện (đọc đều)"]
 TIENG_GOC = ["Tắt ở video có giọng đọc", "Tắt ở mọi video", "Giữ, tự nhỏ lại khi đọc"]
 NHAC_EXT = (".mp3", ".m4a", ".aac", ".wav", ".flac", ".ogg", ".opus", ".wma")
 
+TU_CAN = "Tự căn theo video"                                        # popup, chữ, màu tự chọn theo hình của từng video (can_hinh.py)
+
 DEFAULT_CFG = {
-    "popup_pos": "Sát đáy", "popup_margin": 0, "popup_scale": 100, "popup_fx": 0.5, "popup_fy": 0.6,
+    "popup_pos": TU_CAN, "popup_margin": 0, "popup_scale": 100, "popup_fx": 0.5, "popup_fy": 0.6, "xem_vung": True,
     "seg_start_on": True, "seg_start_at": 0.0, "seg_start_dur": 3.0,
-    "seg_mid_on": False, "seg_mid_dur": 3.0,
-    "seg_end_on": False, "seg_end_dur": 3.0,
+    "seg_mid_on": True, "seg_mid_dur": 3.0,
+    "seg_end_on": True, "seg_end_dur": 3.0,
+    "hook_on": True, "seg_all_on": True, "all_pos": TU_CAN, "all_margin": 0, "all_scale": 100, "all_fx": 0.25, "all_fy": 0.13,
     "fade": 0.3,
     "logo_file": "", "logo_corner": "Trên phải", "logo_pct": 15, "logo_margin": 30, "logo_opacity": 100,
     "logo_fx": 0.8, "logo_fy": 0.03,
-    "stk_on": False, "stk_dir": "", "stk_lien": False, "stk_count": 5, "stk_dur": 1.5, "stk_pct": 14, "stk_opacity": 100, "stk_seed": 1,
+    "stk_on": False, "stk_bo": "Lấp lánh", "stk_dir": "", "stk_day": "Vừa", "stk_giua": True, "stk_pct": 9, "stk_opacity": 65, "stk_seed": 1,
     "tocdo_on": False, "tocdo": 1.1,
     "zoom_on": False, "zoom_pct": 8, "zoom_nen": "Nền mờ từ video",
     "wm_on": False, "wm_file": "", "wm_count": 5, "wm_angle": 30, "wm_pct": 30, "wm_opacity": 20, "wm_xep": "So le khắp khung",
@@ -119,7 +175,7 @@ DEFAULT_CFG = {
     "mix_head": 0.0, "mix_tail": 0.0, "mix_size": "Dọc 1080x1920", "mix_fit": "Cắt bớt cho đầy khung", "mix_audio": False, "mix_yen": True,
     "kb_text": "", "kb_ghep": False, "kb_du": 3.0,
     "kb_min": 10.0, "kb_max": 60.0, "kb_lan": 1, "kb_xuat": False,
-    "td_links": "", "td_sp": "", "td_tu": "", "td_mau": "", "td_dir": "", "td_model": "Gemini 3.1 Pro (trả phí)", "td_cach": "", "td_luon": False, "td_cu": False,
+    "td_links": "", "td_sp": "", "td_tu": "", "td_mau": "", "td_dir": "", "td_model": "Gemini 3.1 Pro (trả phí)", "td_cach": "", "td_luon": False, "td_cu": False, "td_hen": None, "soi_bo": [],
     "drive_on": False, "drive_dir": "",
     "out": "", "workers": 2, "gpu": True, "skip": True,
 }
@@ -184,12 +240,13 @@ def fits(zone, text):
         return True
     key = (text, zone["box"][2], zone["box"][3], zone["font"], zone.get("variation", ""), zone["max_size"],
            zone["min_size"], zone.get("line_height", 1.15), bool(zone.get("uppercase")))
-    if key not in _fits_cache:
+    ra = _fits_cache.get(key)
+    if ra is None:
         if len(_fits_cache) > 20000:
             _fits_cache.clear()
         # vừa ở cỡ nhỏ nhất là đủ; không cần dò từng cỡ từ lớn xuống
-        _fits_cache[key] = layout(zone, text, fixed_size=zone["min_size"])[3] or layout(zone, text)[3]
-    return _fits_cache[key]
+        ra = _fits_cache[key] = layout(zone, text, fixed_size=zone["min_size"])[3] or layout(zone, text)[3]
+    return ra
 
 
 def max_chars(zone, size):
@@ -211,24 +268,279 @@ def max_chars(zone, size):
     return lo
 
 
+_DINH = re.compile(r"^(?:chỉ|còn|từ|có|và|với|cho|là|của|mà|để|ở|size|set|combo|giá|giảm|tặng|mua|không|chưa|rất|dưới|trên|hơn|\d[\d.,]*)$", re.I)      # chữ phải đi liền với chữ sau
+_DINH_TRUOC = {"nhau", "hơn", "lắm", "quá", "nữa", "rồi", "luôn", "nhé", "nha", "ạ", "đâu", "hết", "được", "thôi", "món", "màu", "size", "cái", "bộ", "ngày", "tuổi", "người"}      # và với chữ trước
+
+
+def chia_dong(font, text, w, n):
+    """Chia text thành n dòng cho đều nhau: không rớt lại một chữ lẻ, không cắt giữa «chỉ | 79k», «2 | món». Không chia được thì trả về None."""
+    tu = text.split()
+    m = len(tu)
+    if not 1 < n <= m or m > 60 or "\n" in text:
+        return None
+    rong = [[do_dai(font, " ".join(tu[i:j])) if j > i else 0 for j in range(m + 1)] for i in range(m)]
+    vua = sum(rong[0][m:]) / n
+    tot = {(0, 0): (0.0, None)}                                     # (số dòng, đã dùng mấy chữ) -> (điểm phạt, chữ bắt đầu dòng cuối)
+    for k in range(1, n + 1):
+        for j in range(k, m + 1):
+            for i in range(k - 1, j):
+                if (k - 1, i) not in tot or rong[i][j] > w:
+                    continue
+                phat = tot[k - 1, i][0] + ((rong[i][j] - vua) / w) ** 2
+                if j < m:
+                    phat += 0.12 * bool(_DINH.match(tu[j - 1])) + 0.10 * (tu[j].lower().strip(",.!?") in _DINH_TRUOC) - 0.06 * (tu[j - 1][-1] in ",.!?:;")
+                elif j - i == 1 and m > 2:
+                    phat += 0.15
+                if (k, j) not in tot or phat < tot[k, j][0]:
+                    tot[k, j] = phat, i
+    if (n, m) not in tot:
+        return None
+    dong, j = [], m
+    for k in range(n, 0, -1):
+        i = tot[k, j][1]
+        dong.append(" ".join(tu[i:j]))
+        j = i
+    return dong[::-1]
+
+
+GIA = re.compile(r"(?<![\w.,])\d[\d.,]*\s?(?:k|đ|%|nghìn|ngàn|triệu|tr|đồng)(?:\d+)?(?!\w)", re.I)
+
+
 def draw_zone(draw, zone, text):
     x, y, w, h = zone["box"]
     font, lines, lh, _ = layout(zone, text)
+    if len(lines) > 1:
+        lines = chia_dong(font, text.upper() if zone.get("uppercase") else text, w, len(lines)) or lines
     top = y + (h - lh * len(lines)) / 2
     col = tuple(zone.get("color", [255, 255, 255])) + (255,)
     sw = int(zone.get("stroke", 0))
+    kw = {"stroke_width": sw, "stroke_fill": tuple(zone.get("vien") or (0, 0, 0)) + (255,)} if sw else {}
+    nhan, o = tuple(zone.get("nhan") or col[:3]) + (255,), zone.get("o_gia")         # màu riêng của số giá, và ô màu phía sau số giá
+    co = font.size
     for i, ln in enumerate(lines):
-        kw = {"stroke_width": sw, "stroke_fill": (0, 0, 0, 255)} if sw else {}
-        draw.text((x + w / 2, top + (i + 0.5) * lh), ln, font=font, fill=col, anchor="mm", **kw)
+        giua = top + (i + 0.5) * lh
+        gia = [m.span() for m in GIA.finditer(ln)] if nhan != col or o else []
+        moc = sorted({0, len(ln), *(v for g in gia for v in g)})
+        ho = _ho_gia(ln, gia, co) if o else 0                       # ô màu cần hở với chữ bên cạnh
+        trai = x if zone.get("can") == "trai" else x + w / 2 - (do_dai(font, ln) + sum(ho.values()) if o else do_dai(font, ln)) / 2
+        for a, b in zip(moc, moc[1:]):
+            trai += ho.get(a, 0) if o else 0
+            la_gia, cho = (a, b) in gia, trai + do_dai(font, ln[:a])
+            if la_gia and o:
+                rong, (_, tren, _, duoi) = do_dai(font, ln[a:b]), font.getbbox("0k", anchor="lm")
+                if o["kieu"] == "but":                              # vệt bút nhớ, chỉ tô nửa dưới con số
+                    _o_mo(draw, (cho - 0.14 * co, giua + tren + (duoi - tren) * 0.42, cho + rong + 0.14 * co, giua + duoi + 0.10 * co), 0.10 * co, o["mau"])
+                else:
+                    _o_mo(draw, (cho - 0.21 * co, giua + tren - 0.20 * co, cho + rong + 0.21 * co, giua + duoi + 0.20 * co), 0.26 * co, o["mau"])
+            draw.text((cho, giua), ln[a:b], font=font, fill=nhan if la_gia else col, anchor="lm", **kw)
+
+
+def _ho_gia(ln, gia, co):
+    """{vị trí chữ: khoảng hở thêm} ở hai bên các số giá có ô màu."""
+    ra = {}
+    for a, b in gia:
+        for v, sat in ((a, a), (b, len(ln) - b)):
+            if sat:
+                ra[v] = 0.16 * co
+    return ra
+
+
+def rong_dong(zone, font, ln):
+    """Bề rộng một dòng khi vẽ ra, tính cả khoảng hở quanh ô giá."""
+    return do_dai(font, ln) + (sum(_ho_gia(ln, [m.span() for m in GIA.finditer(ln)], font.size).values()) if zone.get("o_gia") else 0)
+
+
+def _o_mo(draw, o, r, mau):
+    """Ô bo góc, mép mịn (vẽ to gấp 4 rồi thu lại)."""
+    x0, y0, x1, y1 = o
+    a, b = int(x0) - 1, int(y0) - 1
+    w, h = int(x1 - a) + 2, int(y1 - b) + 2
+    m = Image.new("L", (w * 4, h * 4), 0)
+    ImageDraw.Draw(m).rounded_rectangle([(x0 - a) * 4, (y0 - b) * 4, (x1 - a) * 4, (y1 - b) * 4], r * 4, fill=255)
+    draw.bitmap((a, b), m.resize((w, h), Image.LANCZOS), fill=tuple(mau) + (255,))
+
+
+def ve_ke(draw, ke, x, w, y):
+    """Đường kẻ mảnh có hạt ở giữa, ngăn tiêu đề với mô tả."""
+    c, dai = tuple(ke["mau"]), min(w, 230) / 2
+    giua = x + w / 2
+    for a, b in ((giua - dai, giua - 16), (giua + 16, giua + dai)):
+        draw.line([a, y, b, y], fill=c, width=2)
+    n = 6
+    m = Image.new("L", ((2 * n + 2) * 4,) * 2, 0)
+    ImageDraw.Draw(m).polygon([v * 4 for v in (n + 1, 1, 2 * n + 1, n + 1, n + 1, 2 * n + 1, 1, n + 1)], fill=255)
+    draw.bitmap((round(giua) - n - 1, round(y) - n - 1), m.resize((2 * n + 2,) * 2, Image.LANCZOS), fill=c)
+
+
+# ------------------------------------------------------------------ bố cục của từng video
+CAO_THE = 600                                                       # popup có sẵn kéo cao nhất chừng này (tính cả bóng, trên khung 1080x1920)
+
+
+def _co_chu(z, text, dong, nho):
+    """Cỡ to nhất, không dưới nho, mà chữ gọn trong chừng này dòng -> (cỡ, số dòng, cao mỗi dòng), không có thì None."""
+    for co in range(z["max_size"], nho - 1, -2):
+        _, ds, lh, vua = layout(dict(z, box=[0, 0, z["box"][2], 9999]), text, co)
+        if vua and len(ds) <= dong:
+            return co, len(ds), lh
+    return None
+
+
+RONG_NHO = 400                                                      # và hẹp nhất chừng này
+_vua_cache = {}
+
+
+def vua_chu(pcfg, texts):
+    """Popup có sẵn: tính cỡ chữ, chỗ đặt tiêu đề, mô tả, bề rộng và chiều cao thẻ cho vừa đúng chữ của video này. Popup khác, hoặc khổ thẻ đã chốt (cao), thì trả về y nguyên."""
+    if not pcfg.get("gian") or pcfg.get("cao"):
+        return pcfg
+    goc = pcfg["zones"]
+    co = {k: (texts.get(k) or "").strip() if goc[k]["enabled"] else "" for k in KINDS}
+    khoa = json.dumps([pcfg["file"], goc, co], sort_keys=True)      # bảng hàng trăm video hỏi đi hỏi lại
+    q = _vua_cache.get(khoa)
+    if q is None:
+        if len(_vua_cache) > 3000:
+            _vua_cache.clear()
+        q = _vua_cache[khoa] = _tinh_vua(pcfg, goc, co)
+    return {**pcfg, **q, "zones": {k: dict(z, box=list(z["box"])) for k, z in q["zones"].items()}}
+
+
+def _tinh_vua(pcfg, goc, co):
+    ra = {k: dict(z, box=list(z["box"])) for k, z in goc.items()}   # chép cả khung: bên dưới dời khung, không được đụng vào popup trong kho
+    duoi = goc["desc" if goc["desc"]["enabled"] or not pcfg.get("kieu") else "title"]["box"]                          # ô nằm dưới cùng của thẻ
+    dau, day = goc["title"]["box"][1], pcfg["co"][1] - duoi[1] - duoi[3]
+    y, tran, ke, dai = dau, CAO_THE - day, 0, 0
+    for k in ("title", "desc"):
+        if not co[k]:
+            continue
+        z, to = goc[k], goc[k]["max_size"]
+        cach = ((1, round(to * 0.8)), (2, z["min_size"]), (3, z["min_size"]), (99, z["min_size"])) if k == "title" else ((2, z["min_size"]), (99, z["min_size"]))
+        size, n, lh = next(filter(None, (_co_chu(z, co[k], *c) for c in cach)), None) or (z["min_size"], 1, int(z["min_size"] * z["line_height"]))
+        if y > dau:
+            ke, y = y + pcfg["cach"] / 2, y + pcfg["cach"]
+        cao = max(lh, min(n * lh, tran - y))                        # dài quá thì khung bị chặn lại, bảng sẽ báo chữ quá dài
+        ra[k].update(box=[z["box"][0], y, z["box"][2], cao], max_size=size, min_size=size)
+        y += cao
+        t = co[k].upper() if z.get("uppercase") else co[k]
+        font, ds, _, _ = layout(dict(ra[k], box=[0, 0, z["box"][2], 9999]), co[k], size)
+        dai = max(dai, *(rong_dong(z, font, d) for d in chia_dong(font, t, z["box"][2], len(ds)) or ds))
+    nho = [k for k in ("date", "source") if co[k]]
+    if nho:
+        y += 6
+        for k in nho:
+            ra[k]["box"] = [goc[k]["box"][0], y, goc[k]["box"][2], 34] if len(nho) == 2 else [goc["desc"]["box"][0], y, goc["desc"]["box"][2], 34]
+        y += 34
+    x, le = goc["title"]["box"][0], pcfg["co"][0] - goc["title"]["box"][2]                # le: phần thẻ nằm ngoài khung chữ
+    rong = pcfg["co"][0] if nho or not dai else round(min(pcfg["co"][0], max(pcfg.get("hep", RONG_NHO) + 60, dai + 6 + le)))
+    for k in ("title", "desc"):
+        ra[k]["box"] = [x, ra[k]["box"][1], rong - le, ra[k]["box"][3]]
+    can, thap = y + day, pcfg["co"][1] - sum(b - a - 1 for a, b in pcfg["gian"])
+    if can < thap:                                                  # chữ quá ít: thẻ không thấp hơn được nữa, dồn chữ vào giữa
+        for k in KINDS:
+            ra[k]["box"][1] += (thap - can) // 2
+        ke += (thap - can) // 2 if ke else 0
+    return dict(cao=max(can, thap), rong=rong, zones=ra, ke_y=round(ke))
+
+
+KHO_THE = ("cao", "rong", "ke_y")                                   # khổ thẻ của popup có sẵn sau khi đã chốt
+
+
+def bo_cuc(pcfg, texts, cfg, rg=None):
+    """(popup, cài đặt) dùng thật cho một video. rg: phần riêng của video đó:
+    pos = [giữa ngang, mép trên, cỡ %]; doi = {ô: những thứ người dùng tự đổi ở khung chữ}, kèm cao, rong, ke_y khi đã chốt khổ thẻ;
+    sua = {ô: những thứ can_hinh đổi thêm sau khi đã co thẻ theo chữ (màu, viền, khung hẹp lại)}."""
+    rg = rg or {}
+    if rg.get("doi") or rg.get("cao"):
+        pcfg = dict(pcfg, zones={k: dict(z, **rg.get("doi", {}).get(k, {})) for k, z in pcfg["zones"].items()}, **{k: rg[k] for k in KHO_THE if k in rg})
+    pcfg = vua_chu(pcfg, texts)
+    if rg.get("sua"):
+        pcfg = dict(pcfg, zones={k: dict(z, **rg["sua"].get(k, {})) for k, z in pcfg["zones"].items()})
+    if rg.get("pos"):
+        fx, fy, co = rg["pos"]
+        cfg = dict(cfg, popup_pos="Tự do", popup_fx=fx, popup_fy=fy, popup_scale=co)
+    return pcfg, cfg
+
+
+def khong_vua(pcfg, texts):
+    """Các ô có chữ dài quá, không vừa khung popup."""
+    z = vua_chu(pcfg, texts)["zones"]
+    return [k for k in KINDS if z[k]["enabled"] and not fits(z[k], texts.get(k) or "")]
+
+
+def anh_popup(pcfg):
+    """Ảnh popup (RGBA), đã co kéo theo chữ nếu là popup co kéo được, có cả biểu tượng nằm giữa thẻ."""
+    with Image.open(pcfg["file"]) as im:
+        im = co_keo(im.convert("RGBA"), pcfg)
+    for o in ("ic", "lo"):                                          # [file, x, y khi thẻ chưa co kéo]. ic: đặt lên thẻ; lo: lỗ xỏ dây của nhãn giá, thay hẳn chỗ đó để nhìn xuyên xuống video
+        if pcfg.get(o):
+            f, x, y = pcfg[o]
+            with Image.open(os.path.join(os.path.dirname(pcfg["file"]), f)) as q:
+                q, cho = q.convert("RGBA"), (round(x), round(y + (im.height - pcfg["co"][1]) / 2))
+            if o == "ic":
+                im.alpha_composite(q, cho)
+            else:
+                im.paste(q, cho, _hinh_tron(q.width))
+    return im
+
+
+@functools.lru_cache(4)
+def _hinh_tron(n):
+    m = Image.new("L", (n * 8, n * 8))
+    ImageDraw.Draw(m).ellipse((0, 0, n * 8 - 1, n * 8 - 1), fill=255)
+    return m.resize((n, n), Image.LANCZOS)
+
+
+def _keo_doc(im, doan, cao):
+    """Kéo ảnh cho cao đúng cao, chỉ các đoạn [(từ hàng, tới hàng)] đổi, chia đều phần thêm bớt."""
+    if cao == im.height:
+        return im
+    cu, moi = sum(b - a for a, b in doan), cao - im.height + sum(b - a for a, b in doan)
+    ra, y, truoc = Image.new("RGBA", (im.width, cao)), 0, 0
+    for n, (a, b) in enumerate(doan):
+        giu = im.crop((0, truoc, im.width, a))
+        ra.paste(giu, (0, y))
+        y += giu.height
+        h = max(1, moi - sum(round(moi * (q - p) / cu) for p, q in doan[:n]) if n == len(doan) - 1 else round(moi * (b - a) / cu))
+        ra.paste(im.crop((0, a, im.width, b)).resize((im.width, h), Image.BILINEAR), (0, y))
+        y, truoc = y + h, b
+    ra.paste(im.crop((0, truoc, im.width, im.height)), (0, y))
+    return ra
+
+
+def co_keo(im, pcfg):
+    if pcfg.get("ngang") and pcfg.get("rong"):
+        im = _keo_doc(im.transpose(Image.TRANSPOSE), pcfg["ngang"], pcfg["rong"]).transpose(Image.TRANSPOSE)
+    if pcfg.get("gian") and pcfg.get("cao"):
+        im = _keo_doc(im, pcfg["gian"], pcfg["cao"])
+    return im
+
+
+def co_popup(pcfg):
+    """(rộng, cao) của ảnh popup sau khi co kéo."""
+    with Image.open(pcfg["file"]) as im:
+        return (pcfg.get("ngang") and pcfg.get("rong")) or im.width, (pcfg.get("gian") and pcfg.get("cao")) or im.height
+
+
+def khung_chu(pcfg, texts, vw, vh, cfg):
+    """[(loại, (x, y, rộng, cao))]: chỗ chữ thật sự chiếm trên video, không phải cả khung."""
+    x, y, nw, _ = popup_rect(pcfg, vw, vh, cfg)
+    k, ra = nw / co_popup(pcfg)[0], []
+    for kd in KINDS:
+        z, t = pcfg["zones"][kd], (texts.get(kd) or "").strip()
+        if z["enabled"] and t:
+            font, ds, lh, _ = layout(z, t)
+            ds = chia_dong(font, t.upper() if z.get("uppercase") else t, z["box"][2], len(ds)) or ds
+            rong, cao = max(rong_dong(z, font, d) for d in ds), lh * len(ds)
+            bx, by, bw, bh = z["box"]
+            ra.append((kd, (x + (bx + (0 if z.get("can") == "trai" else bw - rong) / 2) * k, y + (by + (bh - cao) / 2) * k, rong * k, cao * k)))
+    return ra
 
 
 # ------------------------------------------------------------------ ghép lớp
 def compose_popup(pcfg, texts, vw, vh, cfg):
     """Ảnh RGBA đúng kích thước video. Logo và khung chữ được phép nằm NGOÀI ảnh popup (không bị cắt)."""
-    with Image.open(pcfg["file"]) as im:
-        img = im.convert("RGBA")
+    img = anh_popup(pcfg)
     pw, ph = img.size
-    x, y, nw, nh = _popup_rect_from_size(img.size, vw, vh, cfg)
+    x, y, nw, nh = khung_popup(pcfg, img.size, vw, vh, cfg)
     k = nw / pw                                           # 1 px popup gốc = k px video
     logos = []
     for lg in pcfg.get("logos", []):
@@ -260,6 +572,9 @@ def compose_popup(pcfg, texts, vw, vh, cfg):
         layer.paste(li, (lx - x0, ly - y0))
         big = Image.alpha_composite(big, layer)
     d = ImageDraw.Draw(big)
+    if pcfg.get("ke") and pcfg.get("ke_y"):
+        zx, _, zw, _ = pcfg["zones"]["title"]["box"]
+        ve_ke(d, pcfg["ke"], zx - x0, zw, pcfg["ke_y"] - y0)
     for z, t in zones:
         zx, zy, zw, zh = z["box"]
         draw_zone(d, dict(z, box=[zx - x0, zy - y0, zw, zh]), t)
@@ -271,22 +586,38 @@ def compose_popup(pcfg, texts, vw, vh, cfg):
     return canvas
 
 
-def _popup_rect_from_size(size, vw, vh, cfg):
+def rong_the(vw, vh):
+    """Bề rộng khung hình mà thẻ có sẵn dựa vào để lấy cỡ. Video dọc, vuông: cả bề ngang. Video nằm ngang: ít hơn, vì khung thấp thì thẻ to sẽ che mất nhiều hình."""
+    return min(vw, 1.25 * vh)
+
+
+def khung_popup(pcfg, size, vw, vh, cfg):
+    """(x, y, rộng, cao) của popup có ảnh cỡ size trên video, theo pixel video."""
     pw, ph = size
-    nw = max(1, round(vw * cfg["popup_scale"] / 100))
+    nw = vw * cfg["popup_scale"] / 100
+    if pcfg.get("thuc"):                                  # popup có sẵn: đúng cỡ thiết kế, kéo to mấy cũng không cho cao quá
+        nw = min(rong_the(vw, vh) * cfg["popup_scale"] / 100 * pw / STD_POPUP_W, 0.45 * vh * pw / ph)
+    nw = max(1, round(nw))
     nh = max(1, round(ph * nw / pw))
     m = round(cfg["popup_margin"] * vw / STD_POPUP_W)
     pos = cfg["popup_pos"]
     if pos == "Tự do":                                    # kéo thả trên ảnh xem trước
         return round(vw * cfg["popup_fx"] - nw / 2), round(vh * cfg["popup_fy"]), nw, nh
+    if pos == TU_CAN:                                     # chưa xem hình của video: đặt ở đáy vùng an toàn, popup rộng hết khung thì sát đáy
+        x0, _, x1, y1 = vung_an_toan(vw, vh)[0]
+        return (round((x0 + x1 - nw) / 2), y1 - nh, nw, nh) if nw <= (x1 - x0) * 1.12 else ((vw - nw) // 2, vh - nh, nw, nh)
     y = vh - nh - m if pos == "Sát đáy" else ((vh - nh) // 2 if pos == "Giữa khung" else m)
     return (vw - nw) // 2, y, nw, nh
 
 
+def co_tu_rong(pcfg, rong, vw, vh):
+    """Cỡ % (popup_scale) để popup rộng đúng rong pixel trên video, ngược lại với khung_popup."""
+    return max(5, round(rong / rong_the(vw, vh) * 100 * STD_POPUP_W / co_popup(pcfg)[0] if pcfg.get("thuc") else rong / vw * 100))
+
+
 def popup_rect(pcfg, vw, vh, cfg):
     """(x, y, w, h) của popup trên video, theo pixel video."""
-    with Image.open(pcfg["file"]) as im:
-        return _popup_rect_from_size(im.size, vw, vh, cfg)
+    return khung_popup(pcfg, co_popup(pcfg), vw, vh, cfg)
 
 
 def logo_rect(cfg, vw, vh):
@@ -421,7 +752,15 @@ def _fps(video):
     return {23.98: "24000/1001", 29.97: "30000/1001", 59.94: "60000/1001"}.get(f) or f"{f if 1 <= f <= 120 else 30:g}"
 
 
+def cfg_cua(cfg, s):
+    """Cài đặt dùng cho phần s: nhãn hiện suốt video có chỗ đặt riêng, không chung chỗ với các popup kia."""
+    return dict(cfg, **{f"popup_{k}": cfg[f"all_{k}"] for k in ("pos", "margin", "scale", "fx", "fy")}) if s == "all" else cfg
+
+
 def seg_window(cfg, seg, dur):
+    """(bắt đầu, kết thúc) của một phần theo đúng số giây trong Cài đặt, chưa tính chuyện đụng phần khác."""
+    if seg == "all":
+        return 0.0, round(dur, 3)
     d = float(cfg[f"seg_{seg}_dur"])
     if seg == "start":
         s = float(cfg["seg_start_at"])
@@ -432,6 +771,47 @@ def seg_window(cfg, seg, dur):
     s = max(0.0, s)
     e = min(dur, s + d)
     return round(s, 3), round(e, 3)
+
+
+NGAN, NGHI = 1.2, 0.25                                              # popup hiện ít nhất chừng này giây mới kịp đọc; hai popup cách nhau chừng này
+
+
+def cac_doan(cfg, segs, dur, hook=0.0):
+    """{phần: (bắt đầu, kết thúc)} của một video dài dur giây, sao cho không hai popup nào hiện chồng lên nhau. hook: giây mà câu mở đầu trên hình tắt đi.
+    Video ngắn quá thì rút bớt thời gian, vẫn không đủ chỗ thì bỏ phần giữa, rồi tới phần cuối."""
+    ra = {s: seg_window(cfg, s, dur) for s in SEGS if s in segs}
+    if hook and "start" in ra:                                      # câu mở đầu tắt rồi popup đầu mới lên
+        a, b = ra["start"]
+        if a < hook:
+            ra["start"] = round(hook, 3), round(min(dur, hook + b - a), 3)
+            if dur - hook < min(NGAN, b - a):                       # câu mở đầu chiếm gần hết video: popup chỉ kịp loé lên thì thôi
+                del ra["start"]
+    if "start" in ra and "end" in ra and ra["start"][1] > ra["end"][0] - NGHI:
+        (a, b), (c, d) = ra["start"], ra["end"]
+        con = d - a - NGHI
+        if con < 2 * NGAN:
+            del ra["end"]
+        else:
+            k = con / (b - a + d - c)
+            m = a + max(NGAN, min(con - NGAN, (b - a) * k))
+            ra["start"], ra["end"] = (a, round(m, 3)), (round(m + NGHI, 3), d)
+    elif hook and "end" in ra and "start" not in ra and hook > ra["end"][0] - NGHI:
+        c, d = hook + NGHI, ra["end"][1]
+        ra["end"] = (round(c, 3), d)
+        if d - c < NGAN:
+            del ra["end"]
+    if "mid" in ra:
+        a, b = ra["mid"]
+        truoc = max([hook + NGHI if hook else 0.0] + [v[1] + NGHI for s, v in ra.items() if s == "start" and v[0] < b])
+        sau = min([dur] + [ra[s][0] - NGHI for s in ("start", "end") if s in ra and ra[s][0] >= truoc - 0.01])               # các mốc đã làm tròn nên có thể lệch 0,001 giây
+        if a < truoc or b > sau:
+            dai = min(b - a, sau - truoc)
+            if dai < min(NGAN, b - a):
+                del ra["mid"]
+            else:
+                a = min(max(a, truoc), sau - dai)
+                ra["mid"] = round(a, 3), round(a + dai, 3)
+    return ra
 
 
 def voice_check(cfg, dur, d):
@@ -610,8 +990,19 @@ def nghe_thu(wav, d, nhac, out, cfg):
     return dur
 
 
-def frame_time(cfg, seg, dur):
-    s, e = seg_window(cfg, seg, dur)
+def frame_time(cfg, seg, dur, doan=None):
+    """Giây dùng làm hình xem trước của một phần. doan: lịch của video đó (cac_doan). Nhãn suốt video thì xem ở lúc không có popup nào khác."""
+    doan = doan or {}
+    if seg == "all":
+        ban = sorted(v for k, v in doan.items() if k != "all")
+        t = 0.0
+        for a, b in ban:
+            if a - t > 0.6:
+                break
+            t = max(t, b)
+        a = next((v[0] for v in ban if v[0] >= t), dur)
+        return round(min(dur * 0.98, (t + a) / 2), 2)
+    s, e = doan.get(seg) or seg_window(cfg, seg, dur)
     return round((s + e) / 2, 2)
 
 
@@ -633,7 +1024,8 @@ def _trim_png(png, made):
 
 
 def render(video, out, layers, logo_png, dur, fade, gpu, stop=None, voices=(), cfg=None, cat=False, nhac=None, khung=None, nhanh=1.0):
-    """layers: [(png, start, end)]  logo_png: ảnh phủ cả video hoặc None.  stop(): trả True thì ngắt ngay.
+    """layers: [(png, start, end)], ảnh to bằng khung hình; hoặc [(png, start, end, x, y, vx, vy, (giây hiện dần, giây tắt dần))] cho ảnh nhỏ trôi vx, vy px mỗi giây.
+    logo_png: ảnh phủ cả video hoặc None.  stop(): trả True thì ngắt ngay.
     voices: [(wav, bắt đầu, số giây)], nhac: file nhạc nền; tiếng gốc giữ hay tắt theo cfg (giu_goc). Không có cả hai thì chép nguyên tiếng gốc.
     cat: cắt video còn đúng dur giây.  khung: (rộng, cao) của video, có thì phóng to / thu nhỏ hình theo cfg.
     nhanh: tốc độ video; dur và mọi mốc giây đều tính theo video SAU khi đổi tốc độ.
@@ -642,17 +1034,19 @@ def render(video, out, layers, logo_png, dur, fade, gpu, stop=None, voices=(), c
     tua = [f"[0:v:0]setpts=PTS/{nhanh:g},fps={_fps(video)}:start_time=0[tv]"] if nhanh != 1 else []      # fps: giữ số khung mỗi giây như video gốc
     zoom = P.loc(cfg, *khung, "tv" if tua else "0:v:0", "zv") if khung else []
     parts, cur, n = [*tua, *zoom], "zv" if zoom else "tv" if tua else "0:v", 0                                            # n: số ảnh đã đưa vào sau video
-    for png, s, e in layers:                                                # ảnh chỉ đọc 1 lần rồi lặp trong bộ nhớ
-        cut = _trim_png(png, made)
+    for png, s, e, *nho in layers:                                          # ảnh chỉ đọc 1 lần rồi lặp trong bộ nhớ
+        cut = (png, *nho[:2]) if nho else _trim_png(png, made)
         if not cut or e <= s:
             continue
         n += 1
-        f, d = min(fade, (e - s) / 2), e - s
-        mo = f"fade=t=in:st=0:d={f:.3f}:alpha=1,fade=t=out:st={d - f:.3f}:d={f:.3f}:alpha=1," if f > 0.001 else ""     # d=0 ffmpeg hiểu là 25 khung hình
+        d = e - s
+        vao, ra = (min(f, d / 2) for f in (nho[4] if nho else (fade, fade)))
+        x, y = (f"'{c}{v:+g}*(t-{s})'" if v else c for c, v in zip(cut[1:], nho[2:4] or (0, 0)))
+        mo = (f"fade=t=in:st=0:d={vao:.3f}:alpha=1," if vao > 0.001 else "") + (f"fade=t=out:st={d - ra:.3f}:d={ra:.3f}:alpha=1," if ra > 0.001 else "")     # d=0 ffmpeg hiểu là 25 khung hình
         cmd += ["-framerate", "30", "-i", cut[0]]
-        parts.append(f"[{n}:v]format=rgba,loop=loop=-1:size=1:start=0,trim=duration={d:.3f},"
+        parts.append(f"[{n}:v]format=yuva420p,loop=loop=-1:size=1:start=0,trim=duration={d:.3f},"
                      f"{mo}setpts=PTS+{s}/TB[l{n}]")
-        parts.append(f"[{cur}][l{n}]overlay={cut[1]}:{cut[2]}:eof_action=pass:enable='between(t,{s},{e})'[o{n}]")
+        parts.append(f"[{cur}][l{n}]overlay={x}:{y}:eof_action=pass:enable='between(t,{s},{e})'[o{n}]")
         cur = f"o{n}"
     cut = _trim_png(logo_png, made) if logo_png else None
     if cut:

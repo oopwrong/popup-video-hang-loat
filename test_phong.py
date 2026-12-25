@@ -1,7 +1,8 @@
 """Thử phóng to / thu nhỏ hình video: hình xuất ra khớp xem trước, đúng cỡ, đúng tỉ lệ. python test_phong.py [thư mục lưu ảnh chụp]"""
-import os, shutil, subprocess, sys, tempfile, time; import faulthandler; faulthandler.dump_traceback_later(100, exit=True)
+import os, shutil, subprocess, sys, tempfile, time; import faulthandler; faulthandler.dump_traceback_later(170, exit=True)
 GOC = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.join(GOC, "tool"))
 import app as A, engine as E, phong as P
+E.DEFAULT_CFG.update(seg_mid_on=False, seg_end_on=False, seg_all_on=False, hook_on=False, popup_pos="Sát đáy"); E.bo_san = lambda *a: []             # thử các phần có từ trước: tắt món mới của bản 1.9, món mới có bộ thử riêng
 from PIL import Image, ImageChops, ImageStat
 D = tempfile.mkdtemp(prefix="thu_ph_"); A.STATE = D + "/project.json"; A.DEFAULT_OUT = D + "/xuat"; ANH = sys.argv[1] if len(sys.argv) > 1 else ""; dat = hong = 0
 
@@ -52,7 +53,7 @@ w.nb.select(w.tabs["set"]); w.tree.selection_set("0"); cho(lambda: w.photo and w
 if ANH:
     from PIL import ImageGrab
     w.attributes("-topmost", True); cho(lambda: False, .8); x, y = w.winfo_rootx(), w.winfo_rooty(); ImageGrab.grab((x, y, x + w.winfo_width(), y + w.winfo_height()), all_screens=True).save(ANH + "/ph_ui.png"); w.attributes("-topmost", False)
-w.refresh_popup_list(); w.pop_list.selection_set(0); w.select_popup(); w.nb.select(w.tabs["popup"]); cho(lambda: w.geo and w.geo["base"], 8); w.nb.select(w.tabs["set"]); w.update(); w.sv["zoom_pct"].set("40"); w.nb.select(w.tabs["popup"]); cho(lambda: False, .5)
+w.refresh_popup_list(); w.chon_popup(0); w.nb.select(w.tabs["popup"]); cho(lambda: w.geo and w.geo["base"], 8); w.nb.select(w.tabs["set"]); w.update(); w.sv["zoom_pct"].set("40"); w.nb.select(w.tabs["popup"]); cho(lambda: False, .5)
 kt("khung chỉnh popup vẽ lại theo mức phóng mới", w.geo["base"] is not None and lech(w.geo["base"], P.anh(E.frame_at(D + "/doc.mp4", .5), w.cfg)) < 1, str(w._zoom_nho[0])); w.sv["zoom_pct"].set("8")
 w.run(False); cho(lambda: not w.running); kt("xuất trong app cùng popup và logo", w.rows[0]["status"].startswith("OK"), w.rows[0]["status"])
 f, g = D + "/xuat/doc.mp4", dict(w.cfg); im = E.frame_at(f, 2.5); nen = P.anh(E.frame_at(D + "/doc.mp4", 2.5), g); nen.alpha_composite(E.compose_logo(g, 720, 1280)); kt("logo không bị phóng theo, hình đúng", lech(im, nen) < 6, str(lech(im, nen)))

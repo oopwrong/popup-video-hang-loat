@@ -1,0 +1,3643 @@
+{
+ "01_kem_dat_nung.png": {
+  "ten": "Kem đất nung",
+  "kieu": "01",
+  "vai": "dau",
+  "co": [
+   760,
+   320
+  ],
+  "gian": [
+   [
+    74,
+    246
+   ]
+  ],
+  "ngang": [
+   [
+    74,
+    686
+   ]
+  ],
+  "cach": 8,
+  "title": {
+   "enabled": true,
+   "variation": "",
+   "uppercase": false,
+   "stroke": 0,
+   "can": "trai",
+   "nhan": [
+    180,
+    83,
+    47
+   ],
+   "font": "segoeuib.ttf",
+   "box": [
+    88,
+    56,
+    608,
+    120
+   ],
+   "max_size": 57,
+   "min_size": 43,
+   "line_height": 1.2,
+   "color": [
+    63,
+    50,
+    42
+   ]
+  },
+  "desc": {
+   "enabled": true,
+   "variation": "",
+   "uppercase": false,
+   "stroke": 0,
+   "can": "trai",
+   "nhan": [
+    180,
+    83,
+    47
+   ],
+   "font": "seguisb.ttf",
+   "box": [
+    88,
+    186,
+    608,
+    76
+   ],
+   "max_size": 34,
+   "min_size": 29,
+   "line_height": 1.27,
+   "color": [
+    119,
+    101,
+    90
+   ]
+  }
+ },
+ "02_kinh_toi.png": {
+  "ten": "Kính tối",
+  "kieu": "02",
+  "vai": "dau",
+  "co": [
+   760,
+   320
+  ],
+  "gian": [
+   [
+    74,
+    246
+   ]
+  ],
+  "ngang": [
+   [
+    74,
+    686
+   ]
+  ],
+  "cach": 8,
+  "title": {
+   "enabled": true,
+   "variation": "",
+   "uppercase": false,
+   "stroke": 0,
+   "can": "giua",
+   "nhan": [
+    245,
+    217,
+    164
+   ],
+   "font": "segoeuib.ttf",
+   "box": [
+    68,
+    56,
+    624,
+    120
+   ],
+   "max_size": 57,
+   "min_size": 43,
+   "line_height": 1.2,
+   "color": [
+    255,
+    255,
+    255
+   ]
+  },
+  "desc": {
+   "enabled": true,
+   "variation": "",
+   "uppercase": false,
+   "stroke": 0,
+   "can": "giua",
+   "nhan": [
+    245,
+    217,
+    164
+   ],
+   "font": "seguisb.ttf",
+   "box": [
+    68,
+    186,
+    624,
+    76
+   ],
+   "max_size": 34,
+   "min_size": 29,
+   "line_height": 1.27,
+   "color": [
+    221,
+    225,
+    230
+   ]
+  }
+ },
+ "03_suong_trang.png": {
+  "ten": "Sương trắng",
+  "kieu": "03",
+  "vai": "dau",
+  "co": [
+   760,
+   320
+  ],
+  "gian": [
+   [
+    74,
+    246
+   ]
+  ],
+  "ngang": [
+   [
+    74,
+    686
+   ]
+  ],
+  "cach": 8,
+  "title": {
+   "enabled": true,
+   "variation": "",
+   "uppercase": false,
+   "stroke": 0,
+   "can": "giua",
+   "nhan": [
+    255,
+    255,
+    255
+   ],
+   "o_gia": {
+    "mau": [
+     194,
+     106,
+     78
+    ],
+    "kieu": "vien"
+   },
+   "font": "segoeuib.ttf",
+   "box": [
+    76,
+    56,
+    608,
+    120
+   ],
+   "max_size": 57,
+   "min_size": 43,
+   "line_height": 1.2,
+   "color": [
+    35,
+    39,
+    46
+   ]
+  },
+  "desc": {
+   "enabled": true,
+   "variation": "",
+   "uppercase": false,
+   "stroke": 0,
+   "can": "giua",
+   "nhan": [
+    194,
+    106,
+    78
+   ],
+   "font": "seguisb.ttf",
+   "box": [
+    76,
+    186,
+    608,
+    76
+   ],
+   "max_size": 34,
+   "min_size": 29,
+   "line_height": 1.27,
+   "color": [
+    90,
+    97,
+    106
+   ]
+  }
+ },
+ "04_xanh_reu.png": {
+  "ten": "Xanh rêu",
+  "kieu": "04",
+  "vai": "dau",
+  "co": [
+   760,
+   320
+  ],
+  "gian": [
+   [
+    122,
+    200
+   ]
+  ],
+  "ngang": [
+   [
+    162,
+    598
+   ]
+  ],
+  "cach": 8,
+  "title": {
+   "enabled": true,
+   "variation": "",
+   "uppercase": false,
+   "stroke": 0,
+   "can": "giua",
+   "nhan": [
+    143,
+    76,
+    34
+   ],
+   "font": "palab.ttf",
+   "box": [
+    90,
+    64,
+    580,
+    120
+   ],
+   "max_size": 62,
+   "min_size": 46,
+   "line_height": 1.2,
+   "color": [
+    47,
+    66,
+    48
+   ]
+  },
+  "desc": {
+   "enabled": true,
+   "variation": "",
+   "uppercase": false,
+   "stroke": 0,
+   "can": "giua",
+   "nhan": [
+    143,
+    76,
+    34
+   ],
+   "font": "seguisb.ttf",
+   "box": [
+    90,
+    194,
+    580,
+    60
+   ],
+   "max_size": 34,
+   "min_size": 29,
+   "line_height": 1.27,
+   "color": [
+    86,
+    102,
+    80
+   ]
+  }
+ },
+ "05_hong_phan.png": {
+  "ten": "Hồng phấn",
+  "kieu": "05",
+  "vai": "dau",
+  "co": [
+   760,
+   320
+  ],
+  "gian": [
+   [
+    74,
+    246
+   ]
+  ],
+  "ngang": [
+   [
+    74,
+    358
+   ],
+   [
+    402,
+    686
+   ]
+  ],
+  "cach": 30,
+  "ke": {
+   "mau": [
+    188,
+    138,
+    127,
+    200
+   ],
+   "kieu": "thoi"
+  },
+  "title": {
+   "enabled": true,
+   "variation": "",
+   "uppercase": false,
+   "stroke": 0,
+   "can": "giua",
+   "nhan": [
+    168,
+    64,
+    47
+   ],
+   "font": "palab.ttf",
+   "box": [
+    78,
+    64,
+    604,
+    120
+   ],
+   "max_size": 62,
+   "min_size": 46,
+   "line_height": 1.2,
+   "color": [
+    94,
+    52,
+    50
+   ]
+  },
+  "desc": {
+   "enabled": true,
+   "variation": "",
+   "uppercase": false,
+   "stroke": 0,
+   "can": "giua",
+   "nhan": [
+    168,
+    64,
+    47
+   ],
+   "font": "seguisb.ttf",
+   "box": [
+    78,
+    194,
+    604,
+    60
+   ],
+   "max_size": 34,
+   "min_size": 29,
+   "line_height": 1.27,
+   "color": [
+    133,
+    95,
+    89
+   ]
+  }
+ },
+ "06_xanh_dem.png": {
+  "ten": "Xanh đêm",
+  "kieu": "06",
+  "vai": "dau",
+  "co": [
+   760,
+   320
+  ],
+  "gian": [
+   [
+    74,
+    246
+   ]
+  ],
+  "ngang": [
+   [
+    74,
+    686
+   ]
+  ],
+  "cach": 30,
+  "ke": {
+   "mau": [
+    210,
+    187,
+    139,
+    210
+   ],
+   "kieu": "thoi"
+  },
+  "title": {
+   "enabled": true,
+   "variation": "",
+   "uppercase": false,
+   "stroke": 0,
+   "can": "giua",
+   "nhan": [
+    242,
+    210,
+    150
+   ],
+   "font": "palab.ttf",
+   "box": [
+    84,
+    64,
+    592,
+    120
+   ],
+   "max_size": 62,
+   "min_size": 46,
+   "line_height": 1.2,
+   "color": [
+    250,
+    244,
+    230
+   ]
+  },
+  "desc": {
+   "enabled": true,
+   "variation": "",
+   "uppercase": false,
+   "stroke": 0,
+   "can": "giua",
+   "nhan": [
+    242,
+    210,
+    150
+   ],
+   "font": "seguisb.ttf",
+   "box": [
+    84,
+    194,
+    592,
+    60
+   ],
+   "max_size": 34,
+   "min_size": 29,
+   "line_height": 1.27,
+   "color": [
+    203,
+    213,
+    222
+   ]
+  }
+ },
+ "07_giay_dan.png": {
+  "ten": "Giấy dán",
+  "kieu": "07",
+  "vai": "dau",
+  "co": [
+   760,
+   320
+  ],
+  "gian": [
+   [
+    74,
+    246
+   ]
+  ],
+  "ngang": [
+   [
+    176,
+    286
+   ],
+   [
+    474,
+    584
+   ]
+  ],
+  "cach": 8,
+  "title": {
+   "enabled": true,
+   "variation": "",
+   "uppercase": false,
+   "stroke": 0,
+   "can": "giua",
+   "nhan": [
+    122,
+    62,
+    30
+   ],
+   "o_gia": {
+    "mau": [
+     244,
+     222,
+     156
+    ],
+    "kieu": "but"
+   },
+   "font": "segoeuib.ttf",
+   "box": [
+    72,
+    68,
+    616,
+    120
+   ],
+   "max_size": 57,
+   "min_size": 43,
+   "line_height": 1.2,
+   "color": [
+    61,
+    56,
+    50
+   ]
+  },
+  "desc": {
+   "enabled": true,
+   "variation": "",
+   "uppercase": false,
+   "stroke": 0,
+   "can": "giua",
+   "nhan": [
+    122,
+    62,
+    30
+   ],
+   "font": "seguisb.ttf",
+   "box": [
+    72,
+    198,
+    616,
+    62
+   ],
+   "max_size": 34,
+   "min_size": 29,
+   "line_height": 1.27,
+   "color": [
+    108,
+    100,
+    90
+   ]
+  }
+ },
+ "08_tim_khoi.png": {
+  "ten": "Tím khói",
+  "kieu": "08",
+  "vai": "dau",
+  "co": [
+   760,
+   320
+  ],
+  "gian": [
+   [
+    114,
+    242
+   ]
+  ],
+  "ngang": [
+   [
+    132,
+    628
+   ]
+  ],
+  "cach": 8,
+  "title": {
+   "enabled": true,
+   "variation": "",
+   "uppercase": false,
+   "stroke": 0,
+   "can": "giua",
+   "nhan": [
+    255,
+    255,
+    255
+   ],
+   "o_gia": {
+    "mau": [
+     140,
+     115,
+     168
+    ],
+    "kieu": "vien"
+   },
+   "font": "segoeuib.ttf",
+   "box": [
+    96,
+    56,
+    568,
+    120
+   ],
+   "max_size": 57,
+   "min_size": 43,
+   "line_height": 1.2,
+   "color": [
+    62,
+    53,
+    86
+   ]
+  },
+  "desc": {
+   "enabled": true,
+   "variation": "",
+   "uppercase": false,
+   "stroke": 0,
+   "can": "giua",
+   "nhan": [
+    140,
+    115,
+    168
+   ],
+   "font": "seguisb.ttf",
+   "box": [
+    96,
+    186,
+    568,
+    76
+   ],
+   "max_size": 34,
+   "min_size": 29,
+   "line_height": 1.27,
+   "color": [
+    107,
+    97,
+    128
+   ]
+  }
+ },
+ "09_do_man.png": {
+  "ten": "Đỏ mận",
+  "kieu": "09",
+  "vai": "dau",
+  "co": [
+   760,
+   320
+  ],
+  "gian": [
+   [
+    74,
+    210
+   ]
+  ],
+  "ngang": [
+   [
+    74,
+    686
+   ]
+  ],
+  "cach": 30,
+  "ke": {
+   "mau": [
+    221,
+    187,
+    134,
+    215
+   ],
+   "kieu": "thoi"
+  },
+  "title": {
+   "enabled": true,
+   "variation": "",
+   "uppercase": false,
+   "stroke": 0,
+   "can": "giua",
+   "nhan": [
+    245,
+    213,
+    150
+   ],
+   "font": "palab.ttf",
+   "box": [
+    78,
+    62,
+    604,
+    120
+   ],
+   "max_size": 62,
+   "min_size": 46,
+   "line_height": 1.2,
+   "color": [
+    252,
+    243,
+    227
+   ]
+  },
+  "desc": {
+   "enabled": true,
+   "variation": "",
+   "uppercase": false,
+   "stroke": 0,
+   "can": "giua",
+   "nhan": [
+    245,
+    213,
+    150
+   ],
+   "font": "seguisb.ttf",
+   "box": [
+    78,
+    192,
+    604,
+    60
+   ],
+   "max_size": 34,
+   "min_size": 29,
+   "line_height": 1.27,
+   "color": [
+    235,
+    213,
+    202
+   ]
+  }
+ },
+ "10_hoa_dao.png": {
+  "ten": "Hoa đào",
+  "kieu": "10",
+  "vai": "dau",
+  "co": [
+   760,
+   320
+  ],
+  "gian": [
+   [
+    146,
+    214
+   ]
+  ],
+  "ngang": [
+   [
+    176,
+    584
+   ]
+  ],
+  "cach": 8,
+  "title": {
+   "enabled": true,
+   "variation": "",
+   "uppercase": false,
+   "stroke": 0,
+   "can": "giua",
+   "nhan": [
+    180,
+    71,
+    63
+   ],
+   "font": "palab.ttf",
+   "box": [
+    80,
+    62,
+    600,
+    120
+   ],
+   "max_size": 62,
+   "min_size": 46,
+   "line_height": 1.2,
+   "color": [
+    107,
+    58,
+    58
+   ]
+  },
+  "desc": {
+   "enabled": true,
+   "variation": "",
+   "uppercase": false,
+   "stroke": 0,
+   "can": "giua",
+   "nhan": [
+    180,
+    71,
+    63
+   ],
+   "font": "seguisb.ttf",
+   "box": [
+    80,
+    192,
+    600,
+    66
+   ],
+   "max_size": 34,
+   "min_size": 29,
+   "line_height": 1.27,
+   "color": [
+    138,
+    98,
+    94
+   ]
+  }
+ },
+ "11_kinh_nau.png": {
+  "ten": "Kính nâu",
+  "kieu": "11",
+  "vai": "dau",
+  "co": [
+   760,
+   320
+  ],
+  "gian": [
+   [
+    90,
+    230
+   ]
+  ],
+  "ngang": [
+   [
+    94,
+    666
+   ]
+  ],
+  "cach": 8,
+  "title": {
+   "enabled": true,
+   "variation": "",
+   "uppercase": false,
+   "stroke": 0,
+   "can": "giua",
+   "nhan": [
+    255,
+    221,
+    163
+   ],
+   "font": "segoeuib.ttf",
+   "box": [
+    82,
+    58,
+    596,
+    120
+   ],
+   "max_size": 57,
+   "min_size": 43,
+   "line_height": 1.2,
+   "color": [
+    255,
+    255,
+    255
+   ]
+  },
+  "desc": {
+   "enabled": true,
+   "variation": "",
+   "uppercase": false,
+   "stroke": 0,
+   "can": "giua",
+   "nhan": [
+    255,
+    221,
+    163
+   ],
+   "font": "seguisb.ttf",
+   "box": [
+    82,
+    188,
+    596,
+    72
+   ],
+   "max_size": 34,
+   "min_size": 29,
+   "line_height": 1.27,
+   "color": [
+    241,
+    231,
+    222
+   ]
+  }
+ },
+ "01_kem_dat_nung_giua.png": {
+  "ten": "Kem đất nung",
+  "kieu": "01",
+  "vai": "giua",
+  "co": [
+   680,
+   160
+  ],
+  "gian": [
+   [
+    78,
+    82
+   ]
+  ],
+  "ngang": [
+   [
+    152,
+    616
+   ]
+  ],
+  "cach": 2,
+  "hep": 280,
+  "ic": [
+   "01_kem_dat_nung_giua_ic.png",
+   44,
+   47
+  ],
+  "title": {
+   "enabled": true,
+   "variation": "",
+   "uppercase": false,
+   "stroke": 0,
+   "can": "trai",
+   "nhan": [
+    180,
+    83,
+    47
+   ],
+   "font": "segoeuib.ttf",
+   "box": [
+    122,
+    50,
+    494,
+    60
+   ],
+   "max_size": 46,
+   "min_size": 36,
+   "line_height": 1.18,
+   "color": [
+    63,
+    50,
+    42
+   ]
+  },
+  "desc": {
+   "enabled": false,
+   "variation": "",
+   "uppercase": false,
+   "stroke": 0,
+   "can": "trai",
+   "nhan": [
+    180,
+    83,
+    47
+   ],
+   "font": "seguisb.ttf",
+   "box": [
+    122,
+    112,
+    494,
+    34
+   ],
+   "max_size": 32,
+   "min_size": 28,
+   "line_height": 1.24,
+   "color": [
+    119,
+    101,
+    90
+   ]
+  }
+ },
+ "02_kinh_toi_giua.png": {
+  "ten": "Kính tối",
+  "kieu": "02",
+  "vai": "giua",
+  "co": [
+   680,
+   160
+  ],
+  "gian": [
+   [
+    78,
+    82
+   ]
+  ],
+  "ngang": [
+   [
+    152,
+    616
+   ]
+  ],
+  "cach": 2,
+  "hep": 280,
+  "ic": [
+   "02_kinh_toi_giua_ic.png",
+   44,
+   47
+  ],
+  "title": {
+   "enabled": true,
+   "variation": "",
+   "uppercase": false,
+   "stroke": 0,
+   "can": "trai",
+   "nhan": [
+    245,
+    217,
+    164
+   ],
+   "font": "segoeuib.ttf",
+   "box": [
+    122,
+    50,
+    494,
+    60
+   ],
+   "max_size": 46,
+   "min_size": 36,
+   "line_height": 1.18,
+   "color": [
+    255,
+    255,
+    255
+   ]
+  },
+  "desc": {
+   "enabled": false,
+   "variation": "",
+   "uppercase": false,
+   "stroke": 0,
+   "can": "trai",
+   "nhan": [
+    245,
+    217,
+    164
+   ],
+   "font": "seguisb.ttf",
+   "box": [
+    122,
+    112,
+    494,
+    34
+   ],
+   "max_size": 32,
+   "min_size": 28,
+   "line_height": 1.24,
+   "color": [
+    221,
+    225,
+    230
+   ]
+  }
+ },
+ "03_suong_trang_giua.png": {
+  "ten": "Sương trắng",
+  "kieu": "03",
+  "vai": "giua",
+  "co": [
+   680,
+   160
+  ],
+  "gian": [
+   [
+    78,
+    82
+   ]
+  ],
+  "ngang": [
+   [
+    152,
+    608
+   ]
+  ],
+  "cach": 2,
+  "hep": 280,
+  "ic": [
+   "03_suong_trang_giua_ic.png",
+   44,
+   47
+  ],
+  "title": {
+   "enabled": true,
+   "variation": "",
+   "uppercase": false,
+   "stroke": 0,
+   "can": "trai",
+   "nhan": [
+    184,
+    92,
+    64
+   ],
+   "font": "segoeuib.ttf",
+   "box": [
+    122,
+    50,
+    494,
+    60
+   ],
+   "max_size": 46,
+   "min_size": 36,
+   "line_height": 1.18,
+   "color": [
+    35,
+    39,
+    46
+   ]
+  },
+  "desc": {
+   "enabled": false,
+   "variation": "",
+   "uppercase": false,
+   "stroke": 0,
+   "can": "trai",
+   "nhan": [
+    184,
+    92,
+    64
+   ],
+   "font": "seguisb.ttf",
+   "box": [
+    122,
+    112,
+    494,
+    34
+   ],
+   "max_size": 32,
+   "min_size": 28,
+   "line_height": 1.24,
+   "color": [
+    90,
+    97,
+    106
+   ]
+  }
+ },
+ "04_xanh_reu_giua.png": {
+  "ten": "Xanh rêu",
+  "kieu": "04",
+  "vai": "giua",
+  "co": [
+   680,
+   160
+  ],
+  "gian": [
+   [
+    78,
+    82
+   ]
+  ],
+  "ngang": [
+   [
+    152,
+    540
+   ]
+  ],
+  "cach": 2,
+  "hep": 280,
+  "ic": [
+   "04_xanh_reu_giua_ic.png",
+   44,
+   47
+  ],
+  "title": {
+   "enabled": true,
+   "variation": "",
+   "uppercase": false,
+   "stroke": 0,
+   "can": "trai",
+   "nhan": [
+    143,
+    76,
+    34
+   ],
+   "font": "palab.ttf",
+   "box": [
+    122,
+    53,
+    476,
+    60
+   ],
+   "max_size": 49,
+   "min_size": 38,
+   "line_height": 1.18,
+   "color": [
+    47,
+    66,
+    48
+   ]
+  },
+  "desc": {
+   "enabled": false,
+   "variation": "",
+   "uppercase": false,
+   "stroke": 0,
+   "can": "trai",
+   "nhan": [
+    143,
+    76,
+    34
+   ],
+   "font": "seguisb.ttf",
+   "box": [
+    122,
+    115,
+    476,
+    34
+   ],
+   "max_size": 32,
+   "min_size": 28,
+   "line_height": 1.24,
+   "color": [
+    86,
+    102,
+    80
+   ]
+  }
+ },
+ "05_hong_phan_giua.png": {
+  "ten": "Hồng phấn",
+  "kieu": "05",
+  "vai": "giua",
+  "co": [
+   680,
+   160
+  ],
+  "gian": [
+   [
+    78,
+    82
+   ]
+  ],
+  "ngang": [
+   [
+    152,
+    616
+   ]
+  ],
+  "cach": 2,
+  "hep": 280,
+  "ic": [
+   "05_hong_phan_giua_ic.png",
+   44,
+   47
+  ],
+  "title": {
+   "enabled": true,
+   "variation": "",
+   "uppercase": false,
+   "stroke": 0,
+   "can": "trai",
+   "nhan": [
+    168,
+    64,
+    47
+   ],
+   "font": "palab.ttf",
+   "box": [
+    122,
+    53,
+    494,
+    60
+   ],
+   "max_size": 49,
+   "min_size": 38,
+   "line_height": 1.18,
+   "color": [
+    94,
+    52,
+    50
+   ]
+  },
+  "desc": {
+   "enabled": false,
+   "variation": "",
+   "uppercase": false,
+   "stroke": 0,
+   "can": "trai",
+   "nhan": [
+    168,
+    64,
+    47
+   ],
+   "font": "seguisb.ttf",
+   "box": [
+    122,
+    115,
+    494,
+    34
+   ],
+   "max_size": 32,
+   "min_size": 28,
+   "line_height": 1.24,
+   "color": [
+    133,
+    95,
+    89
+   ]
+  }
+ },
+ "06_xanh_dem_giua.png": {
+  "ten": "Xanh đêm",
+  "kieu": "06",
+  "vai": "giua",
+  "co": [
+   680,
+   160
+  ],
+  "gian": [
+   [
+    78,
+    82
+   ]
+  ],
+  "ngang": [
+   [
+    152,
+    616
+   ]
+  ],
+  "cach": 2,
+  "hep": 280,
+  "ic": [
+   "06_xanh_dem_giua_ic.png",
+   44,
+   47
+  ],
+  "title": {
+   "enabled": true,
+   "variation": "",
+   "uppercase": false,
+   "stroke": 0,
+   "can": "trai",
+   "nhan": [
+    242,
+    210,
+    150
+   ],
+   "font": "palab.ttf",
+   "box": [
+    122,
+    53,
+    494,
+    60
+   ],
+   "max_size": 49,
+   "min_size": 38,
+   "line_height": 1.18,
+   "color": [
+    250,
+    244,
+    230
+   ]
+  },
+  "desc": {
+   "enabled": false,
+   "variation": "",
+   "uppercase": false,
+   "stroke": 0,
+   "can": "trai",
+   "nhan": [
+    242,
+    210,
+    150
+   ],
+   "font": "seguisb.ttf",
+   "box": [
+    122,
+    115,
+    494,
+    34
+   ],
+   "max_size": 32,
+   "min_size": 28,
+   "line_height": 1.24,
+   "color": [
+    203,
+    213,
+    222
+   ]
+  }
+ },
+ "07_giay_dan_giua.png": {
+  "ten": "Giấy dán",
+  "kieu": "07",
+  "vai": "giua",
+  "co": [
+   680,
+   160
+  ],
+  "gian": [
+   [
+    78,
+    82
+   ]
+  ],
+  "ngang": [
+   [
+    152,
+    540
+   ]
+  ],
+  "cach": 2,
+  "hep": 280,
+  "ic": [
+   "07_giay_dan_giua_ic.png",
+   44,
+   47
+  ],
+  "title": {
+   "enabled": true,
+   "variation": "",
+   "uppercase": false,
+   "stroke": 0,
+   "can": "trai",
+   "nhan": [
+    122,
+    62,
+    30
+   ],
+   "o_gia": {
+    "mau": [
+     244,
+     222,
+     156
+    ],
+    "kieu": "but"
+   },
+   "font": "segoeuib.ttf",
+   "box": [
+    122,
+    50,
+    494,
+    60
+   ],
+   "max_size": 46,
+   "min_size": 36,
+   "line_height": 1.18,
+   "color": [
+    61,
+    56,
+    50
+   ]
+  },
+  "desc": {
+   "enabled": false,
+   "variation": "",
+   "uppercase": false,
+   "stroke": 0,
+   "can": "trai",
+   "nhan": [
+    122,
+    62,
+    30
+   ],
+   "font": "seguisb.ttf",
+   "box": [
+    122,
+    112,
+    494,
+    34
+   ],
+   "max_size": 32,
+   "min_size": 28,
+   "line_height": 1.24,
+   "color": [
+    108,
+    100,
+    90
+   ]
+  }
+ },
+ "08_tim_khoi_giua.png": {
+  "ten": "Tím khói",
+  "kieu": "08",
+  "vai": "giua",
+  "co": [
+   680,
+   160
+  ],
+  "gian": [
+   [
+    78,
+    82
+   ]
+  ],
+  "ngang": [
+   [
+    152,
+    540
+   ]
+  ],
+  "cach": 2,
+  "hep": 280,
+  "ic": [
+   "08_tim_khoi_giua_ic.png",
+   44,
+   47
+  ],
+  "title": {
+   "enabled": true,
+   "variation": "",
+   "uppercase": false,
+   "stroke": 0,
+   "can": "trai",
+   "nhan": [
+    122,
+    92,
+    156
+   ],
+   "font": "segoeuib.ttf",
+   "box": [
+    122,
+    50,
+    476,
+    60
+   ],
+   "max_size": 46,
+   "min_size": 36,
+   "line_height": 1.18,
+   "color": [
+    62,
+    53,
+    86
+   ]
+  },
+  "desc": {
+   "enabled": false,
+   "variation": "",
+   "uppercase": false,
+   "stroke": 0,
+   "can": "trai",
+   "nhan": [
+    122,
+    92,
+    156
+   ],
+   "font": "seguisb.ttf",
+   "box": [
+    122,
+    112,
+    476,
+    34
+   ],
+   "max_size": 32,
+   "min_size": 28,
+   "line_height": 1.24,
+   "color": [
+    107,
+    97,
+    128
+   ]
+  }
+ },
+ "09_do_man_giua.png": {
+  "ten": "Đỏ mận",
+  "kieu": "09",
+  "vai": "giua",
+  "co": [
+   680,
+   160
+  ],
+  "gian": [
+   [
+    78,
+    82
+   ]
+  ],
+  "ngang": [
+   [
+    152,
+    616
+   ]
+  ],
+  "cach": 2,
+  "hep": 280,
+  "ic": [
+   "09_do_man_giua_ic.png",
+   44,
+   47
+  ],
+  "title": {
+   "enabled": true,
+   "variation": "",
+   "uppercase": false,
+   "stroke": 0,
+   "can": "trai",
+   "nhan": [
+    245,
+    213,
+    150
+   ],
+   "font": "palab.ttf",
+   "box": [
+    122,
+    53,
+    494,
+    60
+   ],
+   "max_size": 49,
+   "min_size": 38,
+   "line_height": 1.18,
+   "color": [
+    252,
+    243,
+    227
+   ]
+  },
+  "desc": {
+   "enabled": false,
+   "variation": "",
+   "uppercase": false,
+   "stroke": 0,
+   "can": "trai",
+   "nhan": [
+    245,
+    213,
+    150
+   ],
+   "font": "seguisb.ttf",
+   "box": [
+    122,
+    115,
+    494,
+    34
+   ],
+   "max_size": 32,
+   "min_size": 28,
+   "line_height": 1.24,
+   "color": [
+    235,
+    213,
+    202
+   ]
+  }
+ },
+ "10_hoa_dao_giua.png": {
+  "ten": "Hoa đào",
+  "kieu": "10",
+  "vai": "giua",
+  "co": [
+   680,
+   160
+  ],
+  "gian": [
+   [
+    78,
+    82
+   ]
+  ],
+  "ngang": [
+   [
+    152,
+    540
+   ]
+  ],
+  "cach": 2,
+  "hep": 280,
+  "ic": [
+   "10_hoa_dao_giua_ic.png",
+   44,
+   47
+  ],
+  "title": {
+   "enabled": true,
+   "variation": "",
+   "uppercase": false,
+   "stroke": 0,
+   "can": "trai",
+   "nhan": [
+    180,
+    71,
+    63
+   ],
+   "font": "palab.ttf",
+   "box": [
+    122,
+    53,
+    476,
+    60
+   ],
+   "max_size": 49,
+   "min_size": 38,
+   "line_height": 1.18,
+   "color": [
+    107,
+    58,
+    58
+   ]
+  },
+  "desc": {
+   "enabled": false,
+   "variation": "",
+   "uppercase": false,
+   "stroke": 0,
+   "can": "trai",
+   "nhan": [
+    180,
+    71,
+    63
+   ],
+   "font": "seguisb.ttf",
+   "box": [
+    122,
+    115,
+    476,
+    34
+   ],
+   "max_size": 32,
+   "min_size": 28,
+   "line_height": 1.24,
+   "color": [
+    138,
+    98,
+    94
+   ]
+  }
+ },
+ "11_kinh_nau_giua.png": {
+  "ten": "Kính nâu",
+  "kieu": "11",
+  "vai": "giua",
+  "co": [
+   680,
+   160
+  ],
+  "gian": [
+   [
+    78,
+    82
+   ]
+  ],
+  "ngang": [
+   [
+    152,
+    598
+   ]
+  ],
+  "cach": 2,
+  "hep": 280,
+  "ic": [
+   "11_kinh_nau_giua_ic.png",
+   44,
+   47
+  ],
+  "title": {
+   "enabled": true,
+   "variation": "",
+   "uppercase": false,
+   "stroke": 0,
+   "can": "trai",
+   "nhan": [
+    255,
+    221,
+    163
+   ],
+   "font": "segoeuib.ttf",
+   "box": [
+    122,
+    50,
+    494,
+    60
+   ],
+   "max_size": 46,
+   "min_size": 36,
+   "line_height": 1.18,
+   "color": [
+    255,
+    255,
+    255
+   ]
+  },
+  "desc": {
+   "enabled": false,
+   "variation": "",
+   "uppercase": false,
+   "stroke": 0,
+   "can": "trai",
+   "nhan": [
+    255,
+    221,
+    163
+   ],
+   "font": "seguisb.ttf",
+   "box": [
+    122,
+    112,
+    494,
+    34
+   ],
+   "max_size": 32,
+   "min_size": 28,
+   "line_height": 1.24,
+   "color": [
+    241,
+    231,
+    222
+   ]
+  }
+ },
+ "01_kem_dat_nung_cuoi.png": {
+  "ten": "Kem đất nung",
+  "kieu": "01",
+  "vai": "cuoi",
+  "co": [
+   720,
+   232
+  ],
+  "gian": [
+   [
+    103,
+    107
+   ]
+  ],
+  "ngang": [
+   [
+    192,
+    656
+   ]
+  ],
+  "cach": 2,
+  "hep": 380,
+  "ic": [
+   "01_kem_dat_nung_cuoi_ic.png",
+   50,
+   57
+  ],
+  "title": {
+   "enabled": true,
+   "variation": "",
+   "uppercase": false,
+   "stroke": 0,
+   "can": "trai",
+   "nhan": [
+    180,
+    83,
+    47
+   ],
+   "font": "segoeuib.ttf",
+   "box": [
+    162,
+    54,
+    490,
+    64
+   ],
+   "max_size": 54,
+   "min_size": 40,
+   "line_height": 1.18,
+   "color": [
+    63,
+    50,
+    42
+   ]
+  },
+  "desc": {
+   "enabled": true,
+   "variation": "",
+   "uppercase": false,
+   "stroke": 0,
+   "can": "trai",
+   "nhan": [
+    180,
+    83,
+    47
+   ],
+   "font": "seguisb.ttf",
+   "box": [
+    162,
+    120,
+    490,
+    36
+   ],
+   "max_size": 32,
+   "min_size": 28,
+   "line_height": 1.24,
+   "color": [
+    119,
+    101,
+    90
+   ]
+  }
+ },
+ "02_kinh_toi_cuoi.png": {
+  "ten": "Kính tối",
+  "kieu": "02",
+  "vai": "cuoi",
+  "co": [
+   720,
+   232
+  ],
+  "gian": [
+   [
+    103,
+    107
+   ]
+  ],
+  "ngang": [
+   [
+    192,
+    656
+   ]
+  ],
+  "cach": 2,
+  "hep": 380,
+  "ic": [
+   "02_kinh_toi_cuoi_ic.png",
+   50,
+   57
+  ],
+  "title": {
+   "enabled": true,
+   "variation": "",
+   "uppercase": false,
+   "stroke": 0,
+   "can": "trai",
+   "nhan": [
+    245,
+    217,
+    164
+   ],
+   "font": "segoeuib.ttf",
+   "box": [
+    162,
+    54,
+    490,
+    64
+   ],
+   "max_size": 54,
+   "min_size": 40,
+   "line_height": 1.18,
+   "color": [
+    255,
+    255,
+    255
+   ]
+  },
+  "desc": {
+   "enabled": true,
+   "variation": "",
+   "uppercase": false,
+   "stroke": 0,
+   "can": "trai",
+   "nhan": [
+    245,
+    217,
+    164
+   ],
+   "font": "seguisb.ttf",
+   "box": [
+    162,
+    120,
+    490,
+    36
+   ],
+   "max_size": 32,
+   "min_size": 28,
+   "line_height": 1.24,
+   "color": [
+    221,
+    225,
+    230
+   ]
+  }
+ },
+ "03_suong_trang_cuoi.png": {
+  "ten": "Sương trắng",
+  "kieu": "03",
+  "vai": "cuoi",
+  "co": [
+   720,
+   232
+  ],
+  "gian": [
+   [
+    103,
+    107
+   ]
+  ],
+  "ngang": [
+   [
+    192,
+    648
+   ]
+  ],
+  "cach": 2,
+  "hep": 380,
+  "ic": [
+   "03_suong_trang_cuoi_ic.png",
+   50,
+   57
+  ],
+  "title": {
+   "enabled": true,
+   "variation": "",
+   "uppercase": false,
+   "stroke": 0,
+   "can": "trai",
+   "nhan": [
+    255,
+    255,
+    255
+   ],
+   "o_gia": {
+    "mau": [
+     194,
+     106,
+     78
+    ],
+    "kieu": "vien"
+   },
+   "font": "segoeuib.ttf",
+   "box": [
+    162,
+    54,
+    490,
+    64
+   ],
+   "max_size": 54,
+   "min_size": 40,
+   "line_height": 1.18,
+   "color": [
+    35,
+    39,
+    46
+   ]
+  },
+  "desc": {
+   "enabled": true,
+   "variation": "",
+   "uppercase": false,
+   "stroke": 0,
+   "can": "trai",
+   "nhan": [
+    194,
+    106,
+    78
+   ],
+   "font": "seguisb.ttf",
+   "box": [
+    162,
+    120,
+    490,
+    36
+   ],
+   "max_size": 32,
+   "min_size": 28,
+   "line_height": 1.24,
+   "color": [
+    90,
+    97,
+    106
+   ]
+  }
+ },
+ "04_xanh_reu_cuoi.png": {
+  "ten": "Xanh rêu",
+  "kieu": "04",
+  "vai": "cuoi",
+  "co": [
+   720,
+   232
+  ],
+  "gian": [
+   [
+    103,
+    107
+   ]
+  ],
+  "ngang": [
+   [
+    192,
+    600
+   ]
+  ],
+  "cach": 2,
+  "hep": 380,
+  "ic": [
+   "04_xanh_reu_cuoi_ic.png",
+   50,
+   57
+  ],
+  "title": {
+   "enabled": true,
+   "variation": "",
+   "uppercase": false,
+   "stroke": 0,
+   "can": "trai",
+   "nhan": [
+    143,
+    76,
+    34
+   ],
+   "font": "palab.ttf",
+   "box": [
+    162,
+    57,
+    474,
+    64
+   ],
+   "max_size": 57,
+   "min_size": 42,
+   "line_height": 1.18,
+   "color": [
+    47,
+    66,
+    48
+   ]
+  },
+  "desc": {
+   "enabled": true,
+   "variation": "",
+   "uppercase": false,
+   "stroke": 0,
+   "can": "trai",
+   "nhan": [
+    143,
+    76,
+    34
+   ],
+   "font": "seguisb.ttf",
+   "box": [
+    162,
+    123,
+    474,
+    36
+   ],
+   "max_size": 32,
+   "min_size": 28,
+   "line_height": 1.24,
+   "color": [
+    86,
+    102,
+    80
+   ]
+  }
+ },
+ "05_hong_phan_cuoi.png": {
+  "ten": "Hồng phấn",
+  "kieu": "05",
+  "vai": "cuoi",
+  "co": [
+   720,
+   232
+  ],
+  "gian": [
+   [
+    103,
+    107
+   ]
+  ],
+  "ngang": [
+   [
+    192,
+    656
+   ]
+  ],
+  "cach": 2,
+  "hep": 380,
+  "ic": [
+   "05_hong_phan_cuoi_ic.png",
+   50,
+   57
+  ],
+  "title": {
+   "enabled": true,
+   "variation": "",
+   "uppercase": false,
+   "stroke": 0,
+   "can": "trai",
+   "nhan": [
+    168,
+    64,
+    47
+   ],
+   "font": "palab.ttf",
+   "box": [
+    162,
+    57,
+    490,
+    64
+   ],
+   "max_size": 57,
+   "min_size": 42,
+   "line_height": 1.18,
+   "color": [
+    94,
+    52,
+    50
+   ]
+  },
+  "desc": {
+   "enabled": true,
+   "variation": "",
+   "uppercase": false,
+   "stroke": 0,
+   "can": "trai",
+   "nhan": [
+    168,
+    64,
+    47
+   ],
+   "font": "seguisb.ttf",
+   "box": [
+    162,
+    123,
+    490,
+    36
+   ],
+   "max_size": 32,
+   "min_size": 28,
+   "line_height": 1.24,
+   "color": [
+    133,
+    95,
+    89
+   ]
+  }
+ },
+ "06_xanh_dem_cuoi.png": {
+  "ten": "Xanh đêm",
+  "kieu": "06",
+  "vai": "cuoi",
+  "co": [
+   720,
+   232
+  ],
+  "gian": [
+   [
+    103,
+    107
+   ]
+  ],
+  "ngang": [
+   [
+    192,
+    656
+   ]
+  ],
+  "cach": 2,
+  "hep": 380,
+  "ic": [
+   "06_xanh_dem_cuoi_ic.png",
+   50,
+   57
+  ],
+  "title": {
+   "enabled": true,
+   "variation": "",
+   "uppercase": false,
+   "stroke": 0,
+   "can": "trai",
+   "nhan": [
+    242,
+    210,
+    150
+   ],
+   "font": "palab.ttf",
+   "box": [
+    162,
+    57,
+    490,
+    64
+   ],
+   "max_size": 57,
+   "min_size": 42,
+   "line_height": 1.18,
+   "color": [
+    250,
+    244,
+    230
+   ]
+  },
+  "desc": {
+   "enabled": true,
+   "variation": "",
+   "uppercase": false,
+   "stroke": 0,
+   "can": "trai",
+   "nhan": [
+    242,
+    210,
+    150
+   ],
+   "font": "seguisb.ttf",
+   "box": [
+    162,
+    123,
+    490,
+    36
+   ],
+   "max_size": 32,
+   "min_size": 28,
+   "line_height": 1.24,
+   "color": [
+    203,
+    213,
+    222
+   ]
+  }
+ },
+ "07_giay_dan_cuoi.png": {
+  "ten": "Giấy dán",
+  "kieu": "07",
+  "vai": "cuoi",
+  "co": [
+   720,
+   232
+  ],
+  "gian": [
+   [
+    103,
+    107
+   ]
+  ],
+  "ngang": [
+   [
+    192,
+    580
+   ]
+  ],
+  "cach": 2,
+  "hep": 380,
+  "ic": [
+   "07_giay_dan_cuoi_ic.png",
+   50,
+   57
+  ],
+  "title": {
+   "enabled": true,
+   "variation": "",
+   "uppercase": false,
+   "stroke": 0,
+   "can": "trai",
+   "nhan": [
+    122,
+    62,
+    30
+   ],
+   "o_gia": {
+    "mau": [
+     244,
+     222,
+     156
+    ],
+    "kieu": "but"
+   },
+   "font": "segoeuib.ttf",
+   "box": [
+    162,
+    54,
+    490,
+    64
+   ],
+   "max_size": 54,
+   "min_size": 40,
+   "line_height": 1.18,
+   "color": [
+    61,
+    56,
+    50
+   ]
+  },
+  "desc": {
+   "enabled": true,
+   "variation": "",
+   "uppercase": false,
+   "stroke": 0,
+   "can": "trai",
+   "nhan": [
+    122,
+    62,
+    30
+   ],
+   "font": "seguisb.ttf",
+   "box": [
+    162,
+    120,
+    490,
+    36
+   ],
+   "max_size": 32,
+   "min_size": 28,
+   "line_height": 1.24,
+   "color": [
+    108,
+    100,
+    90
+   ]
+  }
+ },
+ "08_tim_khoi_cuoi.png": {
+  "ten": "Tím khói",
+  "kieu": "08",
+  "vai": "cuoi",
+  "co": [
+   720,
+   232
+  ],
+  "gian": [
+   [
+    103,
+    107
+   ]
+  ],
+  "ngang": [
+   [
+    192,
+    600
+   ]
+  ],
+  "cach": 2,
+  "hep": 380,
+  "ic": [
+   "08_tim_khoi_cuoi_ic.png",
+   50,
+   57
+  ],
+  "title": {
+   "enabled": true,
+   "variation": "",
+   "uppercase": false,
+   "stroke": 0,
+   "can": "trai",
+   "nhan": [
+    255,
+    255,
+    255
+   ],
+   "o_gia": {
+    "mau": [
+     140,
+     115,
+     168
+    ],
+    "kieu": "vien"
+   },
+   "font": "segoeuib.ttf",
+   "box": [
+    162,
+    54,
+    474,
+    64
+   ],
+   "max_size": 54,
+   "min_size": 40,
+   "line_height": 1.18,
+   "color": [
+    62,
+    53,
+    86
+   ]
+  },
+  "desc": {
+   "enabled": true,
+   "variation": "",
+   "uppercase": false,
+   "stroke": 0,
+   "can": "trai",
+   "nhan": [
+    140,
+    115,
+    168
+   ],
+   "font": "seguisb.ttf",
+   "box": [
+    162,
+    120,
+    474,
+    36
+   ],
+   "max_size": 32,
+   "min_size": 28,
+   "line_height": 1.24,
+   "color": [
+    107,
+    97,
+    128
+   ]
+  }
+ },
+ "09_do_man_cuoi.png": {
+  "ten": "Đỏ mận",
+  "kieu": "09",
+  "vai": "cuoi",
+  "co": [
+   720,
+   232
+  ],
+  "gian": [
+   [
+    103,
+    107
+   ]
+  ],
+  "ngang": [
+   [
+    192,
+    656
+   ]
+  ],
+  "cach": 2,
+  "hep": 380,
+  "ic": [
+   "09_do_man_cuoi_ic.png",
+   50,
+   57
+  ],
+  "title": {
+   "enabled": true,
+   "variation": "",
+   "uppercase": false,
+   "stroke": 0,
+   "can": "trai",
+   "nhan": [
+    245,
+    213,
+    150
+   ],
+   "font": "palab.ttf",
+   "box": [
+    162,
+    57,
+    490,
+    64
+   ],
+   "max_size": 57,
+   "min_size": 42,
+   "line_height": 1.18,
+   "color": [
+    252,
+    243,
+    227
+   ]
+  },
+  "desc": {
+   "enabled": true,
+   "variation": "",
+   "uppercase": false,
+   "stroke": 0,
+   "can": "trai",
+   "nhan": [
+    245,
+    213,
+    150
+   ],
+   "font": "seguisb.ttf",
+   "box": [
+    162,
+    123,
+    490,
+    36
+   ],
+   "max_size": 32,
+   "min_size": 28,
+   "line_height": 1.24,
+   "color": [
+    235,
+    213,
+    202
+   ]
+  }
+ },
+ "10_hoa_dao_cuoi.png": {
+  "ten": "Hoa đào",
+  "kieu": "10",
+  "vai": "cuoi",
+  "co": [
+   720,
+   232
+  ],
+  "gian": [
+   [
+    103,
+    107
+   ]
+  ],
+  "ngang": [
+   [
+    192,
+    600
+   ]
+  ],
+  "cach": 2,
+  "hep": 380,
+  "ic": [
+   "10_hoa_dao_cuoi_ic.png",
+   50,
+   57
+  ],
+  "title": {
+   "enabled": true,
+   "variation": "",
+   "uppercase": false,
+   "stroke": 0,
+   "can": "trai",
+   "nhan": [
+    180,
+    71,
+    63
+   ],
+   "font": "palab.ttf",
+   "box": [
+    162,
+    57,
+    474,
+    64
+   ],
+   "max_size": 57,
+   "min_size": 42,
+   "line_height": 1.18,
+   "color": [
+    107,
+    58,
+    58
+   ]
+  },
+  "desc": {
+   "enabled": true,
+   "variation": "",
+   "uppercase": false,
+   "stroke": 0,
+   "can": "trai",
+   "nhan": [
+    180,
+    71,
+    63
+   ],
+   "font": "seguisb.ttf",
+   "box": [
+    162,
+    123,
+    474,
+    36
+   ],
+   "max_size": 32,
+   "min_size": 28,
+   "line_height": 1.24,
+   "color": [
+    138,
+    98,
+    94
+   ]
+  }
+ },
+ "11_kinh_nau_cuoi.png": {
+  "ten": "Kính nâu",
+  "kieu": "11",
+  "vai": "cuoi",
+  "co": [
+   720,
+   232
+  ],
+  "gian": [
+   [
+    103,
+    107
+   ]
+  ],
+  "ngang": [
+   [
+    192,
+    638
+   ]
+  ],
+  "cach": 2,
+  "hep": 380,
+  "ic": [
+   "11_kinh_nau_cuoi_ic.png",
+   50,
+   57
+  ],
+  "title": {
+   "enabled": true,
+   "variation": "",
+   "uppercase": false,
+   "stroke": 0,
+   "can": "trai",
+   "nhan": [
+    255,
+    221,
+    163
+   ],
+   "font": "segoeuib.ttf",
+   "box": [
+    162,
+    54,
+    490,
+    64
+   ],
+   "max_size": 54,
+   "min_size": 40,
+   "line_height": 1.18,
+   "color": [
+    255,
+    255,
+    255
+   ]
+  },
+  "desc": {
+   "enabled": true,
+   "variation": "",
+   "uppercase": false,
+   "stroke": 0,
+   "can": "trai",
+   "nhan": [
+    255,
+    221,
+    163
+   ],
+   "font": "seguisb.ttf",
+   "box": [
+    162,
+    120,
+    490,
+    36
+   ],
+   "max_size": 32,
+   "min_size": 28,
+   "line_height": 1.24,
+   "color": [
+    241,
+    231,
+    222
+   ]
+  }
+ },
+ "01_kem_dat_nung_gia.png": {
+  "ten": "Kem đất nung",
+  "kieu": "01",
+  "vai": "gia",
+  "co": [
+   390,
+   144
+  ],
+  "gian": [
+   [
+    70,
+    74
+   ]
+  ],
+  "ngang": [
+   [
+    118,
+    326
+   ]
+  ],
+  "cach": 2,
+  "hep": 170,
+  "lo": [
+   "01_kem_dat_nung_gia_lo.png",
+   47,
+   58
+  ],
+  "title": {
+   "enabled": true,
+   "variation": "",
+   "uppercase": false,
+   "stroke": 0,
+   "can": "giua",
+   "nhan": [
+    180,
+    83,
+    47
+   ],
+   "font": "segoeuib.ttf",
+   "box": [
+    88,
+    42,
+    244,
+    60
+   ],
+   "max_size": 48,
+   "min_size": 38,
+   "line_height": 1.18,
+   "color": [
+    63,
+    50,
+    42
+   ]
+  },
+  "desc": {
+   "enabled": false,
+   "variation": "",
+   "uppercase": false,
+   "stroke": 0,
+   "can": "giua",
+   "nhan": [
+    180,
+    83,
+    47
+   ],
+   "font": "seguisb.ttf",
+   "box": [
+    88,
+    104,
+    244,
+    34
+   ],
+   "max_size": 32,
+   "min_size": 28,
+   "line_height": 1.24,
+   "color": [
+    119,
+    101,
+    90
+   ]
+  }
+ },
+ "02_kinh_toi_gia.png": {
+  "ten": "Kính tối",
+  "kieu": "02",
+  "vai": "gia",
+  "co": [
+   390,
+   144
+  ],
+  "gian": [
+   [
+    70,
+    74
+   ]
+  ],
+  "ngang": [
+   [
+    118,
+    326
+   ]
+  ],
+  "cach": 2,
+  "hep": 170,
+  "lo": [
+   "02_kinh_toi_gia_lo.png",
+   47,
+   58
+  ],
+  "title": {
+   "enabled": true,
+   "variation": "",
+   "uppercase": false,
+   "stroke": 0,
+   "can": "giua",
+   "nhan": [
+    245,
+    217,
+    164
+   ],
+   "font": "segoeuib.ttf",
+   "box": [
+    88,
+    42,
+    244,
+    60
+   ],
+   "max_size": 48,
+   "min_size": 38,
+   "line_height": 1.18,
+   "color": [
+    255,
+    255,
+    255
+   ]
+  },
+  "desc": {
+   "enabled": false,
+   "variation": "",
+   "uppercase": false,
+   "stroke": 0,
+   "can": "giua",
+   "nhan": [
+    245,
+    217,
+    164
+   ],
+   "font": "seguisb.ttf",
+   "box": [
+    88,
+    104,
+    244,
+    34
+   ],
+   "max_size": 32,
+   "min_size": 28,
+   "line_height": 1.24,
+   "color": [
+    221,
+    225,
+    230
+   ]
+  }
+ },
+ "03_suong_trang_gia.png": {
+  "ten": "Sương trắng",
+  "kieu": "03",
+  "vai": "gia",
+  "co": [
+   390,
+   144
+  ],
+  "gian": [
+   [
+    70,
+    74
+   ]
+  ],
+  "ngang": [
+   [
+    118,
+    318
+   ]
+  ],
+  "cach": 2,
+  "hep": 170,
+  "lo": [
+   "03_suong_trang_gia_lo.png",
+   47,
+   58
+  ],
+  "title": {
+   "enabled": true,
+   "variation": "",
+   "uppercase": false,
+   "stroke": 0,
+   "can": "giua",
+   "nhan": [
+    184,
+    92,
+    64
+   ],
+   "font": "segoeuib.ttf",
+   "box": [
+    88,
+    42,
+    244,
+    60
+   ],
+   "max_size": 48,
+   "min_size": 38,
+   "line_height": 1.18,
+   "color": [
+    35,
+    39,
+    46
+   ]
+  },
+  "desc": {
+   "enabled": false,
+   "variation": "",
+   "uppercase": false,
+   "stroke": 0,
+   "can": "giua",
+   "nhan": [
+    184,
+    92,
+    64
+   ],
+   "font": "seguisb.ttf",
+   "box": [
+    88,
+    104,
+    244,
+    34
+   ],
+   "max_size": 32,
+   "min_size": 28,
+   "line_height": 1.24,
+   "color": [
+    90,
+    97,
+    106
+   ]
+  }
+ },
+ "04_xanh_reu_gia.png": {
+  "ten": "Xanh rêu",
+  "kieu": "04",
+  "vai": "gia",
+  "co": [
+   390,
+   144
+  ],
+  "gian": [
+   [
+    70,
+    74
+   ]
+  ],
+  "ngang": [
+   [
+    118,
+    270
+   ]
+  ],
+  "cach": 2,
+  "hep": 170,
+  "lo": [
+   "04_xanh_reu_gia_lo.png",
+   47,
+   58
+  ],
+  "title": {
+   "enabled": true,
+   "variation": "",
+   "uppercase": false,
+   "stroke": 0,
+   "can": "giua",
+   "nhan": [
+    143,
+    76,
+    34
+   ],
+   "font": "palab.ttf",
+   "box": [
+    88,
+    45,
+    244,
+    60
+   ],
+   "max_size": 51,
+   "min_size": 40,
+   "line_height": 1.18,
+   "color": [
+    47,
+    66,
+    48
+   ]
+  },
+  "desc": {
+   "enabled": false,
+   "variation": "",
+   "uppercase": false,
+   "stroke": 0,
+   "can": "giua",
+   "nhan": [
+    143,
+    76,
+    34
+   ],
+   "font": "seguisb.ttf",
+   "box": [
+    88,
+    107,
+    244,
+    34
+   ],
+   "max_size": 32,
+   "min_size": 28,
+   "line_height": 1.24,
+   "color": [
+    86,
+    102,
+    80
+   ]
+  }
+ },
+ "05_hong_phan_gia.png": {
+  "ten": "Hồng phấn",
+  "kieu": "05",
+  "vai": "gia",
+  "co": [
+   390,
+   144
+  ],
+  "gian": [
+   [
+    70,
+    74
+   ]
+  ],
+  "ngang": [
+   [
+    118,
+    326
+   ]
+  ],
+  "cach": 2,
+  "hep": 170,
+  "lo": [
+   "05_hong_phan_gia_lo.png",
+   47,
+   58
+  ],
+  "title": {
+   "enabled": true,
+   "variation": "",
+   "uppercase": false,
+   "stroke": 0,
+   "can": "giua",
+   "nhan": [
+    168,
+    64,
+    47
+   ],
+   "font": "palab.ttf",
+   "box": [
+    88,
+    45,
+    244,
+    60
+   ],
+   "max_size": 51,
+   "min_size": 40,
+   "line_height": 1.18,
+   "color": [
+    94,
+    52,
+    50
+   ]
+  },
+  "desc": {
+   "enabled": false,
+   "variation": "",
+   "uppercase": false,
+   "stroke": 0,
+   "can": "giua",
+   "nhan": [
+    168,
+    64,
+    47
+   ],
+   "font": "seguisb.ttf",
+   "box": [
+    88,
+    107,
+    244,
+    34
+   ],
+   "max_size": 32,
+   "min_size": 28,
+   "line_height": 1.24,
+   "color": [
+    133,
+    95,
+    89
+   ]
+  }
+ },
+ "06_xanh_dem_gia.png": {
+  "ten": "Xanh đêm",
+  "kieu": "06",
+  "vai": "gia",
+  "co": [
+   390,
+   144
+  ],
+  "gian": [
+   [
+    70,
+    74
+   ]
+  ],
+  "ngang": [
+   [
+    118,
+    326
+   ]
+  ],
+  "cach": 2,
+  "hep": 170,
+  "lo": [
+   "06_xanh_dem_gia_lo.png",
+   47,
+   58
+  ],
+  "title": {
+   "enabled": true,
+   "variation": "",
+   "uppercase": false,
+   "stroke": 0,
+   "can": "giua",
+   "nhan": [
+    242,
+    210,
+    150
+   ],
+   "font": "palab.ttf",
+   "box": [
+    88,
+    45,
+    244,
+    60
+   ],
+   "max_size": 51,
+   "min_size": 40,
+   "line_height": 1.18,
+   "color": [
+    250,
+    244,
+    230
+   ]
+  },
+  "desc": {
+   "enabled": false,
+   "variation": "",
+   "uppercase": false,
+   "stroke": 0,
+   "can": "giua",
+   "nhan": [
+    242,
+    210,
+    150
+   ],
+   "font": "seguisb.ttf",
+   "box": [
+    88,
+    107,
+    244,
+    34
+   ],
+   "max_size": 32,
+   "min_size": 28,
+   "line_height": 1.24,
+   "color": [
+    203,
+    213,
+    222
+   ]
+  }
+ },
+ "07_giay_dan_gia.png": {
+  "ten": "Giấy dán",
+  "kieu": "07",
+  "vai": "gia",
+  "co": [
+   390,
+   144
+  ],
+  "gian": [
+   [
+    70,
+    74
+   ]
+  ],
+  "ngang": [
+   [
+    118,
+    250
+   ]
+  ],
+  "cach": 2,
+  "hep": 170,
+  "lo": [
+   "07_giay_dan_gia_lo.png",
+   47,
+   58
+  ],
+  "title": {
+   "enabled": true,
+   "variation": "",
+   "uppercase": false,
+   "stroke": 0,
+   "can": "giua",
+   "nhan": [
+    122,
+    62,
+    30
+   ],
+   "o_gia": {
+    "mau": [
+     244,
+     222,
+     156
+    ],
+    "kieu": "but"
+   },
+   "font": "segoeuib.ttf",
+   "box": [
+    88,
+    42,
+    244,
+    60
+   ],
+   "max_size": 48,
+   "min_size": 38,
+   "line_height": 1.18,
+   "color": [
+    61,
+    56,
+    50
+   ]
+  },
+  "desc": {
+   "enabled": false,
+   "variation": "",
+   "uppercase": false,
+   "stroke": 0,
+   "can": "giua",
+   "nhan": [
+    122,
+    62,
+    30
+   ],
+   "font": "seguisb.ttf",
+   "box": [
+    88,
+    104,
+    244,
+    34
+   ],
+   "max_size": 32,
+   "min_size": 28,
+   "line_height": 1.24,
+   "color": [
+    108,
+    100,
+    90
+   ]
+  }
+ },
+ "08_tim_khoi_gia.png": {
+  "ten": "Tím khói",
+  "kieu": "08",
+  "vai": "gia",
+  "co": [
+   390,
+   144
+  ],
+  "gian": [
+   [
+    70,
+    74
+   ]
+  ],
+  "ngang": [
+   [
+    118,
+    270
+   ]
+  ],
+  "cach": 2,
+  "hep": 170,
+  "lo": [
+   "08_tim_khoi_gia_lo.png",
+   47,
+   58
+  ],
+  "title": {
+   "enabled": true,
+   "variation": "",
+   "uppercase": false,
+   "stroke": 0,
+   "can": "giua",
+   "nhan": [
+    122,
+    92,
+    156
+   ],
+   "font": "segoeuib.ttf",
+   "box": [
+    88,
+    42,
+    244,
+    60
+   ],
+   "max_size": 48,
+   "min_size": 38,
+   "line_height": 1.18,
+   "color": [
+    62,
+    53,
+    86
+   ]
+  },
+  "desc": {
+   "enabled": false,
+   "variation": "",
+   "uppercase": false,
+   "stroke": 0,
+   "can": "giua",
+   "nhan": [
+    122,
+    92,
+    156
+   ],
+   "font": "seguisb.ttf",
+   "box": [
+    88,
+    104,
+    244,
+    34
+   ],
+   "max_size": 32,
+   "min_size": 28,
+   "line_height": 1.24,
+   "color": [
+    107,
+    97,
+    128
+   ]
+  }
+ },
+ "09_do_man_gia.png": {
+  "ten": "Đỏ mận",
+  "kieu": "09",
+  "vai": "gia",
+  "co": [
+   390,
+   144
+  ],
+  "gian": [
+   [
+    70,
+    74
+   ]
+  ],
+  "ngang": [
+   [
+    118,
+    326
+   ]
+  ],
+  "cach": 2,
+  "hep": 170,
+  "lo": [
+   "09_do_man_gia_lo.png",
+   47,
+   58
+  ],
+  "title": {
+   "enabled": true,
+   "variation": "",
+   "uppercase": false,
+   "stroke": 0,
+   "can": "giua",
+   "nhan": [
+    245,
+    213,
+    150
+   ],
+   "font": "palab.ttf",
+   "box": [
+    88,
+    45,
+    244,
+    60
+   ],
+   "max_size": 51,
+   "min_size": 40,
+   "line_height": 1.18,
+   "color": [
+    252,
+    243,
+    227
+   ]
+  },
+  "desc": {
+   "enabled": false,
+   "variation": "",
+   "uppercase": false,
+   "stroke": 0,
+   "can": "giua",
+   "nhan": [
+    245,
+    213,
+    150
+   ],
+   "font": "seguisb.ttf",
+   "box": [
+    88,
+    107,
+    244,
+    34
+   ],
+   "max_size": 32,
+   "min_size": 28,
+   "line_height": 1.24,
+   "color": [
+    235,
+    213,
+    202
+   ]
+  }
+ },
+ "10_hoa_dao_gia.png": {
+  "ten": "Hoa đào",
+  "kieu": "10",
+  "vai": "gia",
+  "co": [
+   390,
+   144
+  ],
+  "gian": [
+   [
+    70,
+    74
+   ]
+  ],
+  "ngang": [
+   [
+    118,
+    270
+   ]
+  ],
+  "cach": 2,
+  "hep": 170,
+  "lo": [
+   "10_hoa_dao_gia_lo.png",
+   47,
+   58
+  ],
+  "title": {
+   "enabled": true,
+   "variation": "",
+   "uppercase": false,
+   "stroke": 0,
+   "can": "giua",
+   "nhan": [
+    180,
+    71,
+    63
+   ],
+   "font": "palab.ttf",
+   "box": [
+    88,
+    45,
+    244,
+    60
+   ],
+   "max_size": 51,
+   "min_size": 40,
+   "line_height": 1.18,
+   "color": [
+    107,
+    58,
+    58
+   ]
+  },
+  "desc": {
+   "enabled": false,
+   "variation": "",
+   "uppercase": false,
+   "stroke": 0,
+   "can": "giua",
+   "nhan": [
+    180,
+    71,
+    63
+   ],
+   "font": "seguisb.ttf",
+   "box": [
+    88,
+    107,
+    244,
+    34
+   ],
+   "max_size": 32,
+   "min_size": 28,
+   "line_height": 1.24,
+   "color": [
+    138,
+    98,
+    94
+   ]
+  }
+ },
+ "11_kinh_nau_gia.png": {
+  "ten": "Kính nâu",
+  "kieu": "11",
+  "vai": "gia",
+  "co": [
+   390,
+   144
+  ],
+  "gian": [
+   [
+    70,
+    74
+   ]
+  ],
+  "ngang": [
+   [
+    118,
+    316
+   ]
+  ],
+  "cach": 2,
+  "hep": 170,
+  "lo": [
+   "11_kinh_nau_gia_lo.png",
+   47,
+   58
+  ],
+  "title": {
+   "enabled": true,
+   "variation": "",
+   "uppercase": false,
+   "stroke": 0,
+   "can": "giua",
+   "nhan": [
+    255,
+    221,
+    163
+   ],
+   "font": "segoeuib.ttf",
+   "box": [
+    88,
+    42,
+    244,
+    60
+   ],
+   "max_size": 48,
+   "min_size": 38,
+   "line_height": 1.18,
+   "color": [
+    255,
+    255,
+    255
+   ]
+  },
+  "desc": {
+   "enabled": false,
+   "variation": "",
+   "uppercase": false,
+   "stroke": 0,
+   "can": "giua",
+   "nhan": [
+    255,
+    221,
+    163
+   ],
+   "font": "seguisb.ttf",
+   "box": [
+    88,
+    104,
+    244,
+    34
+   ],
+   "max_size": 32,
+   "min_size": 28,
+   "line_height": 1.24,
+   "color": [
+    241,
+    231,
+    222
+   ]
+  }
+ }
+}

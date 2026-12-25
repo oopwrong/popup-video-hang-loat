@@ -1,9 +1,10 @@
 """Giọng đọc AI: Adam và Nữ bán hàng (chạy ngay trên máy), Edge TTS (miễn phí) hoặc ElevenLabs (API key của người dùng). Lưu lại file .wav để lần sau khỏi tạo lại."""
-import asyncio, gc, hashlib, os, re, subprocess, threading, time, unicodedata, uuid, wave
+import asyncio, functools, gc, hashlib, os, re, subprocess, threading, time, unicodedata, uuid, wave
 import engine as E
 import eleven as EL
 import adam as AD
 import nhan_nha as NN
+import may_doc as MD
 
 VOICES = {"Nữ - Hoài My": "vi-VN-HoaiMyNeural", "Nam - Nam Minh": "vi-VN-NamMinhNeural"}
 CACHE = os.path.join(E.DATA_DIR, "voice_cache")
@@ -22,6 +23,7 @@ def co_nhan(cfg):
     return cfg["voice_engine"] in NN.GIONG and cfg.get("voice_style") != E.VOICE_STYLE[1] and bool(NN.folder())
 
 
+@functools.lru_cache(maxsize=4096)
 def clean(text, sao=False):
     """Bỏ emoji / ký hiệu để giọng đọc không đọc tên emoji; chữ IN HOA toàn bộ thì hạ xuống cho khỏi bị đánh vần.
     sao: giữ cặp dấu * quanh chữ người dùng muốn nhấn."""
@@ -29,6 +31,7 @@ def clean(text, sao=False):
         text = re.sub(r"\*(?=\S)([^*\n]{1,80}?)(?<=\S)\*", "\x01\\1\x01", text or "")
     s = "".join(" " if (unicodedata.category(c) in ("So", "Sk", "Cs", "Co", "Cn", "Cf") or c in "#*_|~\ufe0f\u20e3") and c != "°" else c
                 for c in unicodedata.normalize("NFC", text or ""))
+    s = re.sub(r"([^\s.!?…,;:–—-])[^\S\n]*\n\s*(?=\S)", r"\1. ", s)      # xuống dòng mà quên chấm câu: vẫn phải ngắt hơi, không đọc dính hai câu
     s = " ".join(s.split())
     letters = [c for c in s if c.isalpha()]
     if " " in s and sum(c.isupper() for c in letters) > 0.6 * len(letters):
@@ -103,6 +106,13 @@ def duration(path):
         return w.getnframes() / w.getframerate()
 
 
+def chua_doc(rows, cfg):
+    """{file: chữ} những câu chưa có sẵn trong máy của các video này, câu trùng chỉ tính một lần. Tính ở tốc độ thường: đổi tốc độ đọc thì làm từ bản đó ra rất nhanh."""
+    goc = dict(cfg, voice_rate=0)
+    ds = {t: _cache_file(t, goc)[0] for r in rows if (t := text_of(r, cfg))}
+    return {f: t for t, f in ds.items() if not os.path.isfile(f)}
+
+
 def _cache_file(text, cfg):
     rate = max(-50, min(100, int(cfg["voice_rate"])))
     if cfg["voice_engine"] == "eleven":
@@ -153,7 +163,7 @@ def synth(text, cfg, stop=None):
                 else:
                     _dung_cuoi[0] = time.time() + 86400     # đang đọc thì không nhả
                     try:
-                        AD.save(text, mp3, stop, E.Stopped, cfg["voice_engine"], "vua" if co_nhan(cfg) else None)
+                        (MD if MD.bat else AD).save(text, mp3, stop, E.Stopped, cfg["voice_engine"], "vua" if co_nhan(cfg) else None)
                     except AD.AdamError as e:
                         raise VoiceError(str(e))
                     finally:
@@ -198,9 +208,11 @@ _dung_cuoi = [0.0]                                          # lần cuối cần
 
 def nha_ram(sau=300):
     """Giọng chạy trên máy chiếm khoảng 2 GB RAM: để không quá 5 phút thì nhả, lần đọc sau tự nạp lại."""
-    if not _dung_cuoi[0] or time.time() - _dung_cuoi[0] < sau or not AD._lock.acquire(blocking=False):
+    if not _dung_cuoi[0] or time.time() - _dung_cuoi[0] < sau or MD.bat and not MD.nghi() or not AD._lock.acquire(blocking=False):
         return False
     try:
+        if AD._so_doc:                                      # còn câu đang đọc dở
+            return False
         AD._eng = AD._voice = AD._dang = None
         with NN._khoa:
             NN._do = None
