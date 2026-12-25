@@ -12,6 +12,9 @@ installer/
 mac/bin/
 mac/build/
 mac/dist/
+mac/giong/
+mac/giong.tar.xz
+mac/thu/
 
 # Dữ liệu cá nhân của app
 project.json

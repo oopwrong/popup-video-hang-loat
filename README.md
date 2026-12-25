@@ -78,7 +78,7 @@ Thanh 5 bước nằm trên cùng, làm từ trái sang phải. Góc dưới bê
 - Thử tự động: `python test_watermark.py`, `python test_bieu_tuong.py 1` (rồi `2`).
 
 ## Giọng đọc AI (bước Kịch bản)
-- **Adam (mặc định)**: chạy hẳn trên máy, miễn phí, không cần mạng, không gửi chữ đi đâu. Cần Windows 64-bit, khoảng 2 GB RAM trống; không cần card đồ họa. Bộ giọng là thư mục `giong_adam` cạnh app (540 MB), bộ cài đã kèm sẵn. Trên Windows, phần đọc chạy ở một tiến trình riêng nên cửa sổ app không đứng hình lúc nạp giọng; để không 5 phút thì tự đóng, trả lại RAM.
+- **Adam (mặc định)**: chạy hẳn trên máy, miễn phí, không cần mạng, không gửi chữ đi đâu. Cần Windows 64-bit hoặc macOS 13.4 trở lên, khoảng 2 GB RAM trống; không cần card đồ họa. Bộ giọng là thư mục `giong_adam` cạnh app (540 MB, trên Mac nằm trong gói app), bộ cài đã kèm sẵn. Phần đọc chạy ở một tiến trình riêng nên cửa sổ app không đứng hình lúc nạp giọng; để không 5 phút thì tự đóng, trả lại RAM.
 - **Kiểu đọc của Adam và Nữ bán hàng**: «Bán hàng» (mặc định) tự nhấn giá, giảm giá, mua tặng, miễn phí, đặt ngay; giá cũ không nhấn. Muốn tự chọn thì đặt chữ giữa hai dấu sao: `vải *siêu mềm* luôn`. «Kể chuyện» đọc đều. Cần thư mục `do_chu` (74 MB) cạnh app để dò vị trí từng chữ.
 - **Nữ bán hàng**: giọng nữ nhấn nhá kiểu bán hàng, cũng chạy hẳn trên máy như Adam, nhịp đọc nhanh hơn. Đọc xong app tự nghe lại, sai chữ thì đọc lại (tối đa 3 lần), nên có câu lâu hơn Adam. Bộ giọng là thư mục `giong_nu` (540 MB), bộ cài đã kèm sẵn.
 - ElevenLabs: bấm nút «ElevenLabs» ở phần Giọng đọc, dán API key (không cần đăng nhập trong app). Key lưu ở `eleven.json` trên máy, không đưa lên GitHub.
@@ -120,7 +120,7 @@ Thanh 5 bước nằm trên cùng, làm từ trái sang phải. Góc dưới bê
 ## Tải về
 Vào mục **Releases** của repo này, lấy bản mới nhất (số phiên bản hiện trên tiêu đề cửa sổ app):
 - **Windows 64-bit**: `PopupVideo_Setup_1.9.exe` (khoảng 1,3 GB vì kèm sẵn hai giọng đọc). Tắt app rồi cài đè lên bản 1.5 tới 1.8, giữ nguyên dữ liệu. Bản 1.0 nằm ở thư mục khác nên vẫn còn, không dùng nữa thì tự gỡ.
-- **macOS**: `PopupVideo_mac_arm64.dmg` (Mac chip M) hoặc `PopupVideo_mac_x86_64.dmg` (Mac Intel). Lần đầu mở: chuột phải → Open. Bản Mac không có giọng Adam và Nữ bán hàng, chỉ dùng Edge TTS hoặc ElevenLabs.
+- **macOS 13.4 trở lên**: `PopupVideo_mac_arm64.dmg` (Mac chip M) hoặc `PopupVideo_mac_x86_64.dmg` (Mac Intel), cũng kèm sẵn hai giọng đọc. Lần đầu mở sẽ bị máy chặn: vào System Settings → Privacy & Security, kéo xuống bấm **Open Anyway**.
 
 ## Chạy từ mã nguồn
 ```
@@ -128,7 +128,7 @@ pip install pillow openpyxl edge-tts anthropic numpy onnxruntime tokenizers sea-
 pip install --no-deps vieneu==3.9.0
 python tool/app.py
 ```
-Cần ffmpeg trong PATH. Bộ giọng `giong_adam`, `giong_nu` và `do_chu` không có trong mã nguồn; muốn dùng thì chép từ thư mục đã cài vào trong thư mục `tool`.
+Cần ffmpeg trong PATH. Bộ giọng `giong_adam`, `giong_nu` và `do_chu` không có trong mã nguồn: tải [bo_giong_1.tar.xz](https://github.com/oopwrong/popup-video-hang-loat/releases/tag/bo-giong-1) rồi giải nén vào thư mục `tool`.
 
 Xem `mac/HUONG_DAN_MAC.md` để build bản Mac.
 
@@ -140,7 +140,7 @@ Xem `mac/HUONG_DAN_MAC.md` để build bản Mac.
 - Chạy bài thử: `python test_ra_soat.py 1`, `python test_ra_soat.py 2`.
 
 ## Phiên bản
-- **1.9** (25/12/2026): 11 bộ popup mới màu dịu cho đầu, giữa, cuối video và nhãn giá suốt video; popup, tiêu đề, mô tả tự căn theo hình từng video trong vùng an toàn TikTok, né khuôn mặt, kéo chỉnh được ngay trên hình. Câu hook hiện nổi và được đọc nhấn. Soi quy định TikTok Shop cho video gắn giỏ hàng, chữ vi phạm rõ thì chặn xuất. AI viết tiêu đề ngắn trúng giá hoặc điểm hay của sản phẩm, viết 3 tới 5 video cùng lúc, dùng được tới 5 key Gemini miễn phí, hết lượt thì tự hẹn giờ viết tiếp. Biểu tượng nhỏ vẽ lại, mờ, quanh viền. Đọc sẵn giọng trong lúc xuất nên xuất nhanh hơn khoảng 3 lần (đo với 3 video: 31 giây còn 10,6 giây). Sửa lỗi app đứng hình vài giây lúc nạp giọng đọc, đọc sai «1 triệu rưỡi» thành 1.000.000đ và popup chồng nhau ở video ngắn.
+- **1.9** (25/12/2026): 11 bộ popup mới màu dịu cho đầu, giữa, cuối video và nhãn giá suốt video; popup, tiêu đề, mô tả tự căn theo hình từng video trong vùng an toàn TikTok, né khuôn mặt, kéo chỉnh được ngay trên hình. Câu hook hiện nổi và được đọc nhấn. Soi quy định TikTok Shop cho video gắn giỏ hàng, chữ vi phạm rõ thì chặn xuất. AI viết tiêu đề ngắn trúng giá hoặc điểm hay của sản phẩm, viết 3 tới 5 video cùng lúc, dùng được tới 5 key Gemini miễn phí, hết lượt thì tự hẹn giờ viết tiếp. Biểu tượng nhỏ vẽ lại, mờ, quanh viền. Đọc sẵn giọng trong lúc xuất nên xuất nhanh hơn khoảng 3 lần (đo với 3 video: 31 giây còn 10,6 giây). Bản Mac có thêm hai giọng Adam và Nữ bán hàng. Sửa lỗi app đứng hình vài giây lúc nạp giọng đọc, đọc sai «1 triệu rưỡi» thành 1.000.000đ và popup chồng nhau ở video ngắn.
 - **1.8** (25/12/2026): gộp cả app thành một luồng 5 bước nối liền: Video, Kịch bản, Popup, Cài đặt, Xuất, mỗi lúc một nút xanh để đi tiếp. Bấm đúp ở bước Xuất mở đúng video đã xuất (trước đây mở nhầm video gốc cùng tên). Thêm «Xuất thử 1 video rồi mở xem», cột Trạng thái ghi rõ video nào chưa xuất, cần xuất lại. Sửa lỗi báo hỏng oan khi OneDrive, trình diệt virus hay trình xem video đang giữ file. App không còn khựng trong lúc xuất, khung xem trước vẽ nhanh gấp đôi.
 - **1.7.1** (24/12/2026): AI viết kịch bản chọn được Gemini 3.1 Pro, Gemini miễn phí hoặc Claude, mỗi loại một API key; cửa sổ «Từ link TikTok» hiện đủ ô trên màn hình nhỏ.
 - **1.7** (24/12/2026): thêm làm tự động từ link TikTok (tải video, AI viết voice, tiêu đề, mô tả, xuất) và tự chép video đã xuất vào Google Drive.

@@ -31,7 +31,10 @@ def kt(ten, dung, them=""):
     print(("OK    " if dung else "HỎNG  ") + ten + (f"  ({them})" if them != "" and (not dung or len(str(them)) < 130) else ""), flush=True)
 
 
-def song(pid): return str(pid) in subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/NH"], capture_output=True, text=True, errors="replace").stdout
+def song(pid):
+    if os.name == "nt": return str(pid) in subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/NH"], capture_output=True, text=True, errors="replace").stdout
+    try: os.kill(int(pid), 0); return True
+    except OSError: return False
 def cho(dk, s):
     e = time.time() + s
     while time.time() < e and not dk(): time.sleep(.02)
@@ -66,7 +69,7 @@ if "1" in PHAN:
     kt("còn đang đọc thì không nhả RAM, xong thì đóng hẳn tiến trình", a is False and b is True and cho(lambda: not song(pid), 3)); MD.save("0||", f); kt("cần đọc lại thì mở cái mới", int(noi_dung(f)[2]) != pid)
     import voice as V; V._dung_cuoi[0] = time.time() - 999; pid = int(noi_dung(f)[2]); kt("app để không lâu: nhả RAM là đóng tiến trình", V.nha_ram() and cho(lambda: not song(pid), 3) and V._dung_cuoi[0] == 0.0)
     q = subprocess.Popen([sys.executable, os.path.abspath(__file__), "--cha", D + "/cha.mp3"], stdout=subprocess.PIPE); cha = q.stdout.readline().decode().strip(); con = int(noi_dung(D + "/cha.mp3")[2]); a = song(con)
-    subprocess.run(["taskkill", "/F", "/PID", cha], capture_output=True); kt("app bị tắt ngang lúc đang đọc: tiến trình đọc tắt theo, không chạy ngầm", a and cho(lambda: not song(con), 4), con)
+    subprocess.run(["taskkill", "/F", "/PID", cha] if os.name == "nt" else ["kill", "-9", cha], capture_output=True); kt("app bị tắt ngang lúc đang đọc: tiến trình đọc tắt theo, không chạy ngầm", a and cho(lambda: not song(con), 4), con)
     AD.save = doc_gia; MD.nghi(); MD._lenh = lambda: [D + "/khong_co.exe"]; MD.save("0||trong app", f); kt("không mở được tiến trình riêng: đọc ngay trong app", int(noi_dung(f)[2]) == os.getpid() and not MD.bat)
     MD.bat = True; MD._lenh = lambda: [sys.executable, "-c", "pass"]; MD.save("0||trong app 2", f); kt("tiến trình vừa mở đã tắt (bị chặn): cũng đọc trong app, không báo lỗi", noi_dung(f)[3].endswith("trong app 2") and int(noi_dung(f)[2]) == os.getpid() and not MD.bat); AD.save = that
 if "2" in PHAN:

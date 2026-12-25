@@ -8,6 +8,7 @@ GIONG = {"adam": dict(ten="Adam", mo_ta="Giọng nam Adam, đọc tiếng Việt
          "nu": dict(ten="Nữ bán hàng", mo_ta="Giọng nữ nhấn nhá kiểu bán hàng, đọc tiếng Việt, nhịp nhanh hơn Adam", thu_muc="giong_nu", env="NU_DIR", ver="nu-2", nghi=1.0, soat=3)}
 MAC_DINH = "adam"
 _BASE = os.path.dirname(os.path.abspath(sys.executable if getattr(sys, "frozen", False) else __file__))
+_NOI = ((), ("..", "Resources"), ("..", ".."))                             # bộ giọng nằm cạnh app; trong gói .app của Mac (app ở Contents/MacOS, giọng ở Contents/Resources); hoặc ở thư mục dự án
 _FILES = ("config.json", "tokenizer.json", "vieneu_v3_heads.npz", "vieneu_backbone_shared.data", "vieneu_prefill.onnx",
           "vieneu_decode_step.onnx", "vieneu_acoustic_cached.onnx", "moss_audio_tokenizer_decode_full.onnx",
           "moss_audio_tokenizer_decode_step.onnx", "moss_audio_tokenizer_decode_shared.data", "codec_browser_onnx_meta.json", "voice.npz")
@@ -56,7 +57,7 @@ def phien_am(chunk):
 def folder(giong=None):
     """Thư mục bộ giọng, không có thì None."""
     g = GIONG[giong or MAC_DINH]
-    for d in (os.environ.get(g["env"]), os.path.join(_BASE, g["thu_muc"]), os.path.join(_BASE, "..", "..", g["thu_muc"])):
+    for d in (os.environ.get(g["env"]), *(os.path.join(_BASE, *n, g["thu_muc"]) for n in _NOI)):
         if d and all(os.path.isfile(os.path.join(d, f)) for f in _FILES):
             return os.path.abspath(d)
     return None

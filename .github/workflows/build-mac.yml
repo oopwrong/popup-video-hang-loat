@@ -6,6 +6,7 @@ on:
 jobs:
   build-mac:
     strategy:
+      fail-fast: false
       matrix:
         os: [macos-15, macos-15-intel]   # macos-15 = Apple Silicon (M1+), macos-15-intel = Intel
     runs-on: ${{ matrix.os }}
@@ -19,4 +20,11 @@ jobs:
         with:
           name: PopupVideo-mac-${{ matrix.os }}
           path: installer/*.dmg
-
+          compression-level: 0
+      - uses: actions/upload-artifact@v4   # video và giọng đọc máy Mac vừa tự thử, để nghe lại
+        if: always()
+        with:
+          name: thu-${{ matrix.os }}
+          path: |
+            mac/thu/
+            ~/Library/Application Support/PopupVideo/voice_cache/*.wav

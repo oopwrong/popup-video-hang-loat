@@ -234,15 +234,24 @@ def prune():
         pass
 
 
+_loa = None                                                 # Mac: lệnh đang phát tiếng nghe thử
+
+
 def stop_play():
+    global _loa
     if E.IS_WIN:
         import winsound
         winsound.PlaySound(None, winsound.SND_PURGE)
+    elif _loa:
+        _loa.terminate()
+        _loa = None
 
 
 def play(path):
+    global _loa
     if E.IS_WIN:
         import winsound
         winsound.PlaySound(path, winsound.SND_FILENAME | winsound.SND_ASYNC)
     else:
-        subprocess.Popen(["afplay" if E.IS_MAC else "aplay", path])
+        stop_play()                                        # Windows tự cắt tiếng cũ khi phát tiếng mới, Mac thì không
+        _loa = subprocess.Popen(["afplay" if E.IS_MAC else "aplay", path])

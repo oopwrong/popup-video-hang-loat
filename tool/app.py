@@ -3027,6 +3027,10 @@ def selftest(video, out_mp4):
         for g in AD.GIONG:                                 # mọi giọng chạy trên máy đều phải đọc được
             if g != cfg["voice_engine"] and AD.folder(g):
                 msg += " +%.1fs (%s)" % (V.synth("Xin chào, đây là giọng đọc thử.", dict(cfg, voice_engine=g))[1], g)
+        try:                                               # giọng Edge cần mạng: không đọc được thì ghi lý do, không tính là hỏng
+            msg += " +%.1fs (edge)" % V.synth("Xin chào, đây là giọng đọc thử.", dict(cfg, voice_engine="edge"))[1]
+        except V.VoiceError as e:
+            msg += " | edge: " + str(e)
         mc = dict(cfg, mix_count=1, mix_len=min(5.0, dur * 0.6), mix_min=1.0, mix_max=1.5, mix_audio=True, gpu=False)
         mix = os.path.join(d, "_mix.mp4")
         M.render(M.plan(M.cut([(video, dur)], mc), mc)[0], mix, mc, audio={video: bool(E.audio_kind(video))})
@@ -3048,7 +3052,7 @@ def selftest(video, out_mp4):
 
 
 if __name__ == "__main__":
-    MD.bat = E.IS_WIN
+    MD.bat = E.IS_WIN or E.IS_MAC
     if "--selftest" in sys.argv[1:2]:
         if len(sys.argv) < 4:
             sys.exit("cach dung: --selftest VIDEO OUT.mp4")

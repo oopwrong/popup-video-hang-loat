@@ -263,7 +263,7 @@ def folder():
     global _nho
     hoi, nay = (os.environ.get("DO_CHU_DIR"), _BASE), time.monotonic()
     if _nho[0] != hoi or nay - _nho[1] > 2:
-        co = (d for d in (hoi[0], os.path.join(_BASE, "do_chu"), os.path.join(_BASE, "..", "..", "do_chu")) if d and all(os.path.isfile(os.path.join(d, f)) for f in _FILES))
+        co = (d for d in (hoi[0], *(os.path.join(_BASE, *n, "do_chu") for n in ((), ("..", "Resources"), ("..", "..")))) if d and all(os.path.isfile(os.path.join(d, f)) for f in _FILES))
         _nho = hoi, nay, next((os.path.abspath(d) for d in co), None)
     return _nho[2]
 
