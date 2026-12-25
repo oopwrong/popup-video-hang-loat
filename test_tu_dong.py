@@ -28,7 +28,7 @@ MA = {n: f"77172208440988500{n:02d}" for n in range(1, 10)}
 os.makedirs(D + "/nguon")
 for n, (s, d) in {1: ("540x960", 8), 2: ("720x1280", 10), 3: ("540x960", 7), 4: ("540x960", 2)}.items():
     subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", f"testsrc2=s={s}:r=25:d={d}", "-f", "lavfi", "-i", f"sine=f={200 + n * 60}:d={d}", "-pix_fmt", "yuv420p", "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac", f"{D}/nguon/{n}.mp4"], check=True)
-CAU = ["Áo này mặc lên tôn dáng lắm nha.", "Vải mềm và mát, mặc cả ngày vẫn dễ chịu.", "Dây áo chỉnh được nên ai mặc cũng vừa.", "Phối với quần jean hay chân váy đều xinh.", "Màu nào cũng dễ mặc, đi học đi chơi đều hợp.",
+CAU = ["Áo này mặc lên tôn dáng lắm nha.", "Vải mềm và mát, mặc cả ngày vẫn dễ chịu.", "Dây áo chỉnh được dài ngắn theo vai.", "Phối với quần jean hay chân váy đều xinh.", "Màu nào cũng dễ mặc, đi học đi chơi đều hợp.",
        "Đường may gọn, mặc lên không bị xô lệch.", "Bạn nào hay nóng thì càng nên thử.", "Mặc trong áo khoác mỏng cũng rất đẹp."]
 goi, tai_n, gio_hoi, CHE_DO = [], {}, [], {"ai": "tot", "khoa": threading.Lock(), "dang": 0, "nhieu": 0}         # nhieu: nhiều nhất mấy lượt gọi AI cùng lúc
 KEY_THU, (PRO, FREE, OPUS, SONNET, HAIKU) = {"gemini": "AIza-dung", "gemini_free": "AIza-free", "claude": "sk-ant-dung"}, AI.MODELS
@@ -53,6 +53,8 @@ def viet_thu(de, lan, gop=""):
     if che == "bia_mai": ra["voice"] = ra["voice"].replace("79k", "59k")
     if che == "dai" and lan == 1: ra["voice"] = " ".join([ra["voice"]] * 3); ra["start_title"] = "Tiêu đề này dài lê thê không thể nào vừa khung được " * 6
     if che == "pham" and lan == 1 or che == "pham_mai": ra["voice"] = "Áo này rẻ nhất TikTok, mặc vào giảm 5kg. " + ra["voice"]; ra[tua] = "Rẻ nhất, chỉ 79k"
+    if che == "goi" and lan == 1: ra["voice"] = "Vén nhẹ góc áo là thấy eo. " + ra["voice"]
+    if che == "goi_mai": ra["voice"] = "Mặc lên nhìn quyến rũ lắm. " + ra["voice"]
     if che == "chung" and lan == 1 or che == "chung_mai": ra[tua] = "Mua ngay kẻo lỡ"
     if che == "sua_hong" and lan == 1: ra[tua] = "Chốt ngay đi nàng"
     return {**ra, "tu_soi": ["chỉ còn 79k thôi"] if che == "tu_soi" and lan == 1 else [], "hinh": ["Số điện thoại 0909 ở góc phải"] if che == "hinh" else [], **({"ma_video": m.group(1)} if (m := re.search(r"ma_video: .*: (\S+)", de)) else {}), **({"hook_nhap": ["a", "b", "c"]} if "voice" in o else {})}
@@ -187,6 +189,8 @@ if "1" in PHAN:
     kt("lời nhắc AI có quy định TikTok, dặn tiêu đề ngắn trúng giá hoặc điểm bán", all(x in goi[0]["q"]["systemInstruction"]["parts"][0]["text"] for x in ("Quy định TikTok Shop", "«số 1»", "giảm cân", "nền tảng khác", "Đánh thẳng vào giá")) and "tối đa 32 ký tự" in goi[0]["q"]["contents"][0]["parts"][-1]["text"])
     ra, _, _ = viet("pham"); kt("AI viết phạm quy định thì phải viết lại, chỉ rõ cụm sai và cách sửa", len(goi) == 2 and all(x in gop_y() for x in ("rẻ nhất", "giảm 5kg", "Cách sửa")) and not any(CS.soi(v, SP, True) for v in ra.values()), gop_y())
     kt("phạm mức cấm mãi thì bỏ bài, không cho qua", "vẫn chưa đạt" in loi_cua(viet, "pham_mai") and len(goi) == AI.LAN)
+    ra, _, _ = viet("goi"); kt("AI tả vén áo thì phải viết lại, đã dặn trước trong lời nhắc", len(goi) == 2 and "Vén nhẹ góc áo" in gop_y() and "Vén" not in ra["voice"] and "vén, kéo lên" in goi[0]["q"]["systemInstruction"]["parts"][0]["text"] and "người mặc vén áo" in goi[0]["q"]["contents"][0]["parts"][-1]["text"], gop_y())
+    kt("AI viết lời gợi cảm, dù chỉ ở mức cần xem, thì không cho qua", "quyến rũ" in loi_cua(viet, "goi_mai") and len(goi) == AI.LAN)
     ra, _, _ = viet("chung"); kt("tiêu đề chung chung thì cho viết lại, đánh thẳng vào giá", len(goi) == 2 and "phải nói thẳng giá 79k" in gop_y() and "79k" in ra["start_title"], ra["start_title"])
     ra, _, _ = viet("chung_mai"); kt("tiêu đề chưa hay mà sửa một lượt vẫn vậy thì nhận, khỏi tốn thêm tiền", len(goi) == 2 and ra["start_title"] == "Mua ngay kẻo lỡ", str(len(goi)))
     ra, _, _ = viet("sua_hong"); kt("đang sửa cho hay hơn mà máy chủ lỗi thì giữ bài đã đạt", len(goi) == 2 and ra["start_title"] == "Chốt ngay đi nàng", str(ra))

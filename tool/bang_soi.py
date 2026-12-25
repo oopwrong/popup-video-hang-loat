@@ -1,5 +1,6 @@
 """Soi quy định TikTok Shop ngay trong app: mọi chữ sẽ được đọc hoặc hiện lên hình của từng video. Luật nằm ở chinh_sach.py.
-Chỗ bị cấm tô đỏ, còn chỗ đó thì app giữ video lại không xuất. Chỗ chỉ được nói khi đúng sự thật thì tô cam, hỏi một lần trước khi xuất."""
+Chỗ bị cấm tô đỏ, còn chỗ đó thì app giữ video lại không xuất. Chỗ chỉ được nói khi đúng sự thật thì tô cam, hỏi một lần trước khi xuất.
+Thứ đáng ngại AI thấy trong hình thì xét riêng từng video: cho qua ở video này không có nghĩa là cho qua ở video khác."""
 import functools, os, re
 from tkinter import messagebox, ttk
 
@@ -10,7 +11,33 @@ NEN = {CS.CAM: "#fbd0d0", CS.XEM: "#fde0b8"}
 MAU = {CS.CAM: GD.DO, CS.XEM: GD.CAM}
 DOC, HINH = ("voice", "voice"), ("hinh", "hinh")
 NHAC = ("Khi đăng nhớ: gắn đúng sản phẩm, giá trong video khớp giỏ hàng. Video của người khác phải xin phép, "
-        "sửa lại rồi vẫn có thể bị tính là không nguyên bản. App không soi được hình.")
+        "sửa lại rồi vẫn có thể bị tính là không nguyên bản. App chỉ soi chữ, còn hình thì AI mới xem vài khung lúc viết lời, nên hãy tự xem lại. "
+        "Muốn thử trước khi đăng: mở TikTok Studio trên máy tính, bật phần kiểm tra nội dung (content check) rồi tải video lên.")
+
+# Thứ AI thấy trong hình, xét từ trên xuống, gặp nhóm nào trước thì theo nhóm đó: (mức, mẫu, vì sao, cách sửa)
+_DOI = "cắt bỏ đoạn đó hoặc dùng video khác"
+HINH_LUAT = [(m, CS._tu(*mau), vi, sua) for m, mau, vi, sua in (
+    (CS.CAM, (r"(?:trẻ|bé|học sinh)\b.*(?:hở|bikini|đồ (?:lót|bơi)|cởi trần|không mặc áo)", r"(?:hở|bikini|đồ (?:lót|bơi)|cởi trần|không mặc áo)\b.*(?:trẻ|bé|học sinh)"), "Trẻ em mặc hở hay mặc đồ bơi là lỗi TikTok phạt rất nặng", "bỏ hẳn video này"),
+    (CS.CAM, (r"số điện thoại", r"sđt", r"hotline", r"(?:mã )?qr(?: code)?", CS._SAN, r"link", r"đường dẫn", r"số tài khoản"), "TikTok tính là kéo khách ra ngoài", "che kín chỗ đó bằng logo, hoặc dùng video khác"),
+    (CS.CAM, (r"vén(?!\s+(?:tóc|tay|rèm|màn))", r"tốc (?:váy|áo)", r"(?:kéo|vạch|lật) (?:\w+ )?(?:áo|váy|quần|vai)", r"cởi(?!\s+(?:\w+\s+)?(?:khoác|giày|dép|mũ|nón))", r"thay đồ", r"hở\w*", r"lộ (?:\w+ )?(?:bụng|eo|ngực|lưng|mông|đùi|nội y|áo lót|quần lót|rốn|da|hàng)", r"(?:khe|vòng|sát|cận|khoe|rõ|vào|hở|bầu)(?:\s+\w+){0,2}?\s+(?:ngực|mông)(?!\s+áo)", r"khe ngực", r"nội y", r"đồ lót", r"áo lót", r"quần lót", r"áo ngực",
+              r"bikini", r"đồ bơi", r"khoả thân", r"không mặc áo", r"gợi (?:cảm|dục)", r"khêu gợi", r"nhạy cảm", r"phản cảm", r"xuyên thấu"), "TikTok phạt cảnh hở hang, vén hay cởi đồ, kể cả khi chỉ để khoe dáng áo", _DOI),
+    (CS.CAM, (r"thuốc lá", r"hút thuốc", r"vape", r"shisha", r"vũ khí", r"súng", r"dao găm", r"ma tuý", r"cờ bạc", r"máu", r"bạo lực"), "TikTok cấm cảnh này trong video bán hàng", _DOI),
+    (CS.XEM, (r"trẻ(?: em| nhỏ| con)?", r"em bé", r"bé (?:gái|trai)", r"học sinh"), "Có trẻ em thì phải có người lớn cùng khung hình và phải được ba mẹ cho phép", "không chắc thì dùng video khác"),
+    (CS.XEM, (r"rượu", r"bia"), "TikTok hạn chế rượu bia trong video bán hàng", _DOI),
+    (CS.XEM, (r"tiktok", r"kênh", r"id", r"@\S+", r"watermark", r"logo", r"tên (?:shop|người dùng|tài khoản)"), "Nếu là tên kênh hay hãng của người khác thì dễ bị trừ điểm vì nội dung không nguyên bản. Của chính shop bạn thì không sao", "dùng video tự quay, hoặc được chủ video cho phép"),
+    (CS.XEM, (r"giá",), "Giá trên hình khác giá trong giỏ hàng thì bị tính là gây hiểu lầm", "che giá đó, hoặc dùng video khác"))]
+
+
+def loi_hinh(h):
+    """Thứ đáng ngại AI thấy trong hình -> Loi, nặng hay nhẹ tuỳ TikTok phạt cảnh đó tới đâu."""
+    muc, vi, sua = next(((m, v, s) for m, mau, v, s in HINH_LUAT if mau.search(CS.chuan(h))), (CS.XEM, "TikTok soi cả hình trong video", "che chỗ đó bằng logo, hoặc dùng video khác"))
+    return CS.Loi("hinh", muc, h, vi, sua)
+
+
+def khoa(r, x):
+    """Tên của một chỗ vướng, để nhớ rằng người dùng đã cho qua. Chữ thì nhớ cho cả bảng, hình thì chỉ nhớ cho đúng video đó."""
+    return CS.khoa(x) + (f"|{r['ma']}" if x.ma == "hinh" else "")
+
 
 
 def cac_o(cfg, r):
@@ -44,7 +71,7 @@ def gia_lech(chu, tin):
 def soi_dong(cfg, r):
     """[((phần, ô), Loi)] của một video, kể cả chỗ người dùng đã xem và vẫn muốn dùng."""
     tin, chu = (r.get("goc") or {}).get("tin", ""), dict(cac_o(cfg, r))
-    ra = [(HINH, CS.Loi("hinh", CS.XEM, h, "TikTok soi cả hình trong video", "che chỗ đó bằng logo, hoặc dùng video khác")) for h in r.get("hinh") or ()]
+    ra = [(HINH, loi_hinh(h)) for h in r.get("hinh") or ()]
     ra += [(o, x) for o, t in chu.items() if t.strip() for x in CS.soi(t, tin)]
     return ra + list(gia_lech(chu, tin))
 
@@ -101,7 +128,7 @@ class BangSoi:
     def con(self, r):
         """Các chỗ còn vướng của một video: [((phần, ô), Loi)], nặng trước nhẹ sau."""
         bo = set(self.app.cfg["soi_bo"])
-        return sorted((x for x in soi_dong(self.app.cfg, r) if CS.khoa(x[1]) not in bo), key=lambda x: x[1].muc != CS.CAM)
+        return sorted((x for x in soi_dong(self.app.cfg, r) if khoa(r, x[1]) not in bo), key=lambda x: x[1].muc != CS.CAM)
 
     def cam(self, r):
         return [x for x in self.con(r) if x[1].muc == CS.CAM]
@@ -152,7 +179,7 @@ class BangSoi:
         r = a.rows[idx[0]] if idx and idx[0] < len(a.rows) else None
         tat_ca = soi_dong(a.cfg, r) if r else []
         bo, seg = set(a.cfg["soi_bo"]), a.cur_seg.get()
-        con, da = sorted((x for x in tat_ca if CS.khoa(x[1]) not in bo), key=lambda x: x[1].muc != CS.CAM), [x for x in tat_ca if CS.khoa(x[1]) in bo]
+        con, da = sorted((x for x in tat_ca if khoa(r, x[1]) not in bo), key=lambda x: x[1].muc != CS.CAM), [x for x in tat_ca if khoa(r, x[1]) in bo]
         for t, o in ((a.t_voice, DOC), (a.t_title, (seg, "title")), (a.t_desc, (seg, "desc"))):
             for m in NEN:
                 t.tag_remove(m, "1.0", "end")
@@ -163,7 +190,7 @@ class BangSoi:
             for o, x in con:
                 if loc(o):
                     gop.setdefault(x, []).append(o)
-            khung.dat([(self.cau(o, x, nhieu), MAU[x.muc], "Vẫn dùng", functools.partial(self.cho_dung, x)) for x, o in gop.items()])
+            khung.dat([(self.cau(o, x, nhieu), MAU[x.muc], "Vẫn dùng", functools.partial(self.cho_dung, r, x)) for x, o in gop.items()])
         cum = {CS.khoa(x): x.muc for _, x in con}
         cam = sum(m == CS.CAM for m in cum.values())
         xem, co = len(cum) - cam, r and a.co_chu(r)
@@ -180,22 +207,24 @@ class BangSoi:
         cho = "Trong hình: " + x.cum if ds[0] == HINH else f"«{x.cum}» ở {o}" if x.cum else o[:1].upper() + o[1:]
         return f"{'Bị cấm' if x.muc == CS.CAM else 'Xem lại'}: {cho}. {x.vi_sao[:1].upper()}{x.vi_sao[1:]}. Cách sửa: {x.sua}."
 
-    def cho_dung(self, x):
-        """Người dùng đã xem và vẫn muốn dùng cụm này, áp dụng cho mọi video trong bảng."""
-        if x.muc == CS.CAM and not messagebox.askyesno("Chữ TikTok cấm", f"«{x.cum}»: {x.vi_sao}.\n\nĐăng video có chữ này thì dễ bị gỡ video, trừ điểm tài khoản. Chỉ giữ lại khi bạn chắc là app bắt nhầm.\n\nVẫn dùng cho mọi video trong bảng?",
-                                                       icon="warning", default="no"):
+    def cho_dung(self, r, x):
+        """Người dùng đã xem và vẫn muốn dùng. Chữ thì áp dụng cho mọi video trong bảng, hình thì chỉ cho video r."""
+        hinh = x.ma == "hinh"
+        if x.muc == CS.CAM and not messagebox.askyesno("Cảnh TikTok cấm" if hinh else "Chữ TikTok cấm", f"«{x.cum}»: {x.vi_sao}.\n\nĐăng video có {'cảnh' if hinh else 'chữ'} này thì dễ bị gỡ video, trừ điểm tài khoản. Chỉ giữ lại khi bạn chắc là "
+                                                       f"{'AI nhìn nhầm' if hinh else 'app bắt nhầm'}.\n\nVẫn dùng cho {'riêng video này' if hinh else 'mọi video trong bảng'}?", icon="warning", default="no"):
             return
-        self.nho([x])
+        self.nho([(r, x)])
 
     def nho(self, ds):
-        self.app.cfg["soi_bo"] = list(dict.fromkeys([*self.app.cfg["soi_bo"], *map(CS.khoa, ds)]))
+        """ds: [(video, Loi)]"""
+        self.app.cfg["soi_bo"] = list(dict.fromkeys([*self.app.cfg["soi_bo"], *(khoa(r, x) for r, x in ds)]))
         self.app.refresh_table()
         self.ve()
 
     def soi_lai(self):
         """Bỏ những cụm đã cho dùng ở video đang chọn."""
         idx = self.app.sel_idx()
-        cua = {CS.khoa(x) for _, x in soi_dong(self.app.cfg, self.app.rows[idx[0]])} if idx else set()
+        cua = {khoa(r, x) for r in [self.app.rows[idx[0]]] for _, x in soi_dong(self.app.cfg, r)} if idx else set()
         self.app.cfg["soi_bo"] = [k for k in self.app.cfg["soi_bo"] if k not in cua]
         self.app.refresh_table()
         self.ve()
@@ -281,17 +310,29 @@ class BangSoi:
                 messagebox.showwarning("Chưa xuất", f"{chu}\n\n«{x.cum}» ở {cho_o(o)}: {x.vi_sao}.\nCách sửa: {x.sua}.")
                 self.toi()
             return []
-        xem = {}
+        xem, canh = {}, []                                         # xem: chữ, hỏi gộp cho cả bảng · canh: hình, hỏi theo từng video
         for i in con:
-            for k in {CS.khoa(x): x for _, x in self.con(a.rows[i])}.values():
-                xem.setdefault(CS.khoa(k), [k, 0])[1] += 1
-        if xem and im:
-            a.log_line("Nên xem lại trước khi đăng: " + ", ".join(f"«{x.cum}» ({n} video)" for x, n in xem.values()))
-        elif xem:
-            ds = [f"•  «{x.cum}» ({n} video): {x.vi_sao}" if x.cum else f"•  {n} video: {x.vi_sao}" for x, n in xem.values()]
-            if not messagebox.askyesno("Xem lại trước khi xuất", "TikTok chỉ cho dùng những chữ này khi đúng sự thật:\n\n" + "\n".join(ds[:8]) + (f"\n… và {len(ds) - 8} chỗ nữa" if len(ds) > 8 else "")
-                                       + "\n\nTất cả đều đúng với sản phẩm của bạn thì bấm Yes để xuất. Chưa chắc thì bấm No để sửa."):
+            r = a.rows[i]
+            for x in {khoa(r, x): x for _, x in self.con(r)}.values():
+                if x.ma == "hinh":
+                    canh.append((r, x))
+                else:
+                    xem.setdefault(CS.khoa(x), [r, x, 0])[2] += 1
+        if im:
+            if xem:
+                a.log_line("Nên xem lại trước khi đăng: " + ", ".join(f"«{x.cum}» ({n} video)" for _, x, n in xem.values()))
+            for r, x in canh:
+                a.log_line(f"{os.path.basename(r['video'])}: nên xem lại hình trước khi đăng, có {x.cum}")
+            return con
+        them = lambda ds: "\n".join(ds[:8]) + (f"\n… và {len(ds) - 8} chỗ nữa" if len(ds) > 8 else "")
+        for ds, ten, dau, hoi, chon in (
+                ([f"•  «{x.cum}» ({n} video): {x.vi_sao}" if x.cum else f"•  {n} video: {x.vi_sao}" for _, x, n in xem.values()], "Xem lại trước khi xuất", "TikTok chỉ cho dùng những chữ này khi đúng sự thật:",
+                 "Tất cả đều đúng với sản phẩm của bạn thì bấm Yes để xuất. Chưa chắc thì bấm No để sửa.", [(r, x) for r, x, _ in xem.values()]),
+                ([f"•  {os.path.basename(r['video'])}: {x.cum}. {x.vi_sao}" for r, x in canh], "Xem lại hình trước khi xuất", "AI thấy trong hình có thứ dễ làm video bị phạt:",
+                 "Bạn đã mở từng video này ra xem và thấy ổn thì bấm Yes để xuất. Chưa xem thì bấm No.", canh)):
+            if ds and not messagebox.askyesno(ten, f"{dau}\n\n{them(ds)}\n\n{hoi}", **({"icon": "warning", "default": "no"} if chon is canh else {})):
                 self.toi(CS.XEM)
                 return []
-            self.nho([x for x, _ in xem.values()])
+            if ds:
+                self.nho(chon)
         return con

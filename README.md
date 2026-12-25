@@ -119,8 +119,8 @@ Thanh 5 bước nằm trên cùng, làm từ trái sang phải. Góc dưới bê
 
 ## Tải về
 Vào mục **Releases** của repo này, lấy bản mới nhất (số phiên bản hiện trên tiêu đề cửa sổ app):
-- **Windows 64-bit**: `PopupVideo_Setup_1.9.exe` (khoảng 1,3 GB vì kèm sẵn hai giọng đọc). Tắt app rồi cài đè lên bản 1.5 tới 1.8, giữ nguyên dữ liệu. Bản 1.0 nằm ở thư mục khác nên vẫn còn, không dùng nữa thì tự gỡ.
-- **macOS 13.4 trở lên**: `PopupVideo_mac_arm64.dmg` (Mac chip M) hoặc `PopupVideo_mac_x86_64.dmg` (Mac Intel), cũng kèm sẵn hai giọng đọc. Lần đầu mở sẽ bị máy chặn: vào System Settings → Privacy & Security, kéo xuống bấm **Open Anyway**.
+- **Windows 64-bit**: `PopupVideo_Setup_1.9.1.exe` (khoảng 1,3 GB vì kèm sẵn hai giọng đọc). Tắt app rồi cài đè lên bản 1.5 tới 1.9, giữ nguyên dữ liệu. Bản 1.0 nằm ở thư mục khác nên vẫn còn, không dùng nữa thì tự gỡ.
+- **macOS 13.4 trở lên**: `PopupVideo_mac_arm64.dmg` (Mac chip M) hoặc `PopupVideo_mac_x86_64.dmg` (Mac Intel), cũng kèm sẵn hai giọng đọc. Bản mới nhất chưa có file Mac thì lấy ở trang bản trước. Lần đầu mở sẽ bị máy chặn: vào System Settings → Privacy & Security, kéo xuống bấm **Open Anyway**.
 
 ## Chạy từ mã nguồn
 ```
@@ -140,6 +140,7 @@ Xem `mac/HUONG_DAN_MAC.md` để build bản Mac.
 - Chạy bài thử: `python test_ra_soat.py 1`, `python test_ra_soat.py 2`.
 
 ## Phiên bản
+- **1.9.1** (25/12/2026): siết bộ soi quy định TikTok. Chặn thêm lời gợi dục, tả vén/kéo/cởi đồ, dụ trẻ em mua, xin thương hại, đổi quà lấy tương tác, may rủi, bịa giá, hứa kết quả trên người, chê ngoại hình, hàng cấm. AI thấy cảnh hở hang, vén áo hay số điện thoại trong hình thì app giữ video lại; cho qua hình chỉ tính cho đúng video đó. Bộ soi chỉ dựa vào chữ và vài khung hình nên vẫn có thể sót, hãy tự xem lại trước khi đăng.
 - **1.9** (25/12/2026): 11 bộ popup mới màu dịu cho đầu, giữa, cuối video và nhãn giá suốt video; popup, tiêu đề, mô tả tự căn theo hình từng video trong vùng an toàn TikTok, né khuôn mặt, kéo chỉnh được ngay trên hình. Câu hook hiện nổi và được đọc nhấn. Soi quy định TikTok Shop cho video gắn giỏ hàng, chữ vi phạm rõ thì chặn xuất. AI viết tiêu đề ngắn trúng giá hoặc điểm hay của sản phẩm, viết 3 tới 5 video cùng lúc, dùng được tới 5 key Gemini miễn phí, hết lượt thì tự hẹn giờ viết tiếp. Biểu tượng nhỏ vẽ lại, mờ, quanh viền. Đọc sẵn giọng trong lúc xuất nên xuất nhanh hơn khoảng 3 lần (đo với 3 video: 31 giây còn 10,6 giây). Bản Mac có thêm hai giọng Adam và Nữ bán hàng. Sửa lỗi app đứng hình vài giây lúc nạp giọng đọc, đọc sai «1 triệu rưỡi» thành 1.000.000đ và popup chồng nhau ở video ngắn.
 - **1.8** (25/12/2026): gộp cả app thành một luồng 5 bước nối liền: Video, Kịch bản, Popup, Cài đặt, Xuất, mỗi lúc một nút xanh để đi tiếp. Bấm đúp ở bước Xuất mở đúng video đã xuất (trước đây mở nhầm video gốc cùng tên). Thêm «Xuất thử 1 video rồi mở xem», cột Trạng thái ghi rõ video nào chưa xuất, cần xuất lại. Sửa lỗi báo hỏng oan khi OneDrive, trình diệt virus hay trình xem video đang giữ file. App không còn khựng trong lúc xuất, khung xem trước vẽ nhanh gấp đôi.
 - **1.7.1** (24/12/2026): AI viết kịch bản chọn được Gemini 3.1 Pro, Gemini miễn phí hoặc Claude, mỗi loại một API key; cửa sổ «Từ link TikTok» hiện đủ ô trên màn hình nhỏ.

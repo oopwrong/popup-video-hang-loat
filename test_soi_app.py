@@ -24,7 +24,9 @@ if "1" in PHAN:
     kt("soi đủ lời đọc, tiêu đề, mô tả, nguồn của mọi phần", {x[0] for x in gon(bat, r)} == {"voice", "start/title", "mid/desc", "end/title", "start/source"}, gon(bat, r))
     kt("phần không chèn popup, lời không đọc thì không soi", {x[0] for x in gon(dict(bat, voice_on=False, seg_mid_on=False, seg_start_on=False), r)} == {"end/title"}, gon(dict(bat, voice_on=False, seg_mid_on=False, seg_start_on=False), r))
     kt("người bán có ghi trong thông tin thì được nói, không ghi thì nhắc", not gon(bat, dong("Áo này hàng chính hãng nha.", tin="Áo thun chính hãng, giá 79k")) and gon(bat, dong("Áo này hàng chính hãng nha.", tin="Áo thun, giá 79k")) == [("voice", "hang", CS.XEM)])
-    kt("thứ đáng ngại AI thấy trong hình cũng được nhắc", gon(bat, dong(hinh=["Số điện thoại 0909 ở góc phải"])) == [("hinh", "hinh", CS.XEM)])
+    muc = lambda h: SO.loi_hinh(h).muc
+    kt("cảnh hở hang, vén áo, số điện thoại, trẻ em mặc hở trong hình: giữ video lại", all(muc(h) == CS.CAM for h in ("Số điện thoại 0909 ở góc phải", "cảnh vén áo lộ bụng", "người mẫu kéo áo lên hở eo", "Quay sát ngực", "bé gái mặc đồ bơi", "mã QR ở cuối video", "logo Shopee góc trái", "người mẫu đang hút thuốc")) and gon(bat, dong(hinh=["cảnh vén áo lộ bụng"])) == [("hinh", "hinh", CS.CAM)])
+    kt("dấu kênh khác, chữ lạ trong hình: chỉ nhắc, nói đúng lý do", all(muc(h) == CS.XEM for h in ("id tiktok kenhkhac_01", "chữ tenshop trên cửa", "em bé đứng cạnh mẹ", "giá 99k in trên hình", "logo lạ trên ngực áo", "người mẫu vén tóc", "cởi áo khoác ngoài", "chữ TENSHOP in trước ngực áo")) and "không nguyên bản" in SO.loi_hinh("id tiktok kenhkhac_01").vi_sao and "người lớn" in SO.loi_hinh("em bé đứng cạnh mẹ").vi_sao)
     lech = lambda **k: [x.cum for o, x in SO.soi_dong(bat, dong(**k)) if x.ma == "lech"]
     ca = [(dict(voice="Áo này 79k thôi nha.", start_title="Áo chỉ 69k"), ["69k"]), (dict(voice="Áo này 79k thôi nha.", start_title="Áo chỉ 79K", all_title="79.000đ"), []), (dict(voice="Hôm trước 149k, nay còn 79k.", start_title="149k còn 79k", all_title="79k"), []),
           (dict(voice="Áo này mặc mát lắm.", start_title="Áo chỉ 79k", all_title="Chỉ 89k"), ["89k"]), (dict(voice="Áo này bảy mươi chín nghìn thôi.", start_title="Chỉ 79k"), []), (dict(voice="Áo này 79k nha.", start_title="Combo 2 áo giá 149k", tin="Áo 79k, combo 2 áo 149k"), []),
@@ -84,6 +86,13 @@ if "2" in PHAN:
     # danh sách chữ dán sẵn
     t = w.list_texts["title"]; go(t, "Áo xinh 😍 chỉ 79k\nInbox shop nha\nGiảm cân nhanh 5kg\nVải mát"); t.event_generate("<KeyRelease>"); w._count_list("title"); ve()
     kt("danh sách dán sẵn: tô từng dòng có từ bị cấm, đếm số dòng", len(to(t, CS.CAM)) >= 2 and to(t, CS.CAM)[0] == "Inbox" and "4 dòng, 2 dòng có từ bị cấm" in w.list_lbls["title"].cget("text"), (to(t, CS.CAM), w.list_lbls["title"].cget("text")))
+    # hình: cho qua ở video nào thì chỉ tính cho video đó
+    for i in (0, 1): nap(i); w.rows[i]["hinh"] = ["cảnh vén áo lộ bụng"]
+    w.refresh_table(); w.chon_dong(w.rows[0]); ve(); a = s.dem(), chu(s.ds_hinh); TRA[0] = False; HOI.clear(); nut(s.ds_hinh)[0].invoke(); ve(); b = s.dem(), HOI[:]; TRA[0] = True; nut(s.ds_hinh)[0].invoke(); ve()
+    kt("cảnh bị cấm trong hình: giữ video, nói rõ vì sao", a[0] == 2 and len(a[1]) == 1 and a[1][0].startswith("Bị cấm: Trong hình: cảnh vén áo lộ bụng") and "cắt bỏ đoạn đó" in a[1][0], a)
+    kt("«Vẫn dùng» với cảnh bị cấm: phải hỏi, chỉ cho qua đúng video đó", b[0] == 2 and "riêng video này" in b[1][0][2] and b[1][0][-1] == "no" and s.dem() == 1 and tt(0) == "" and tt(1) == "có từ bị cấm" and w.cfg["soi_bo"][-1].endswith("|" + w.rows[0]["ma"]), (b, s.dem(), tt(0), tt(1), w.cfg["soi_bo"]))
+    s.btn_lai.invoke(); ve(); kt("«Soi lại» với hình thì giữ lại như cũ", s.dem() == 2, s.dem()); w.cfg["soi_bo"] = ["hinh|cảnh vén áo lộ bụng"]; w.refresh_table(); kt("dự án cũ từng cho qua hình cho cả bảng thì nay hỏi lại", s.dem() == 2, s.dem()); w.cfg["soi_bo"] = []
+    for i in (0, 1): del w.rows[i]["hinh"]
     # bảng dài
     w.rows = [w.new_row(VD[0]) for _ in range(400)]
     for i, r in enumerate(w.rows): r["voice"] = f"Áo mẫu {i} này mặc mát lắm nha, vải mềm, dễ giặt, phối quần nào cũng hợp. " * 3 + ("Trị mụn hay lắm." if i % 100 == 7 else ""); r["segs"]["start"]["title"] = f"Áo mẫu {i} dễ mặc"
@@ -106,6 +115,11 @@ if "3" in PHAN:
     # đã xuất rồi mới thấy từ bị cấm (dự án của bản cũ)
     w.rows[2]["segs"]["start"]["title"] = "Tốt nhất"; w.cfg["soi_bo"].append("nhat|tốt nhất"); w.refresh_table(); w.run(False, [2]); cho(lambda: not w.running, 60); w.cfg["soi_bo"].remove("nhat|tốt nhất"); w.cau.clear(); w.refresh_table(); ve()
     kt("video đã xuất mà có từ bị cấm: vẫn nhắc trước khi đăng", tt(2) == "đã xuất · có từ bị cấm" and "done" not in w.row_tags(w.rows[2]) and "1 video đã xuất có từ TikTok cấm" in w.lbl_prog.cget("text") and w.btn_tiep.cget("text") == "Sửa 1 video vướng quy định", (tt(2), w.lbl_prog.cget("text"), w.btn_tiep.cget("text"))); w.rows[2]["segs"]["start"]["title"] = "Áo thun mát"
+    # hình đáng ngại: hỏi riêng, không gộp chung với chữ
+    shutil.rmtree(D + "/xuat"); w.cfg["soi_bo"] = []; [(r.update(status=""), nap(i)) for i, r in enumerate(w.rows)]; nap(0, title="Áo chính hãng 79k"); w.rows[1]["hinh"], w.rows[2]["hinh"], w.rows[3]["hinh"] = ["id tiktok kenhkhac_01"], ["id tiktok kenhkhac_01"], ["cảnh vén áo lộ bụng"]
+    w.refresh_table(); w.sang("run"); ve(); HOI.clear(); w.btn_tiep.invoke(); cho(lambda: not w.running, 60); ve(); hoi = [x for x in HOI if x[0] == "hoi"]
+    kt("chữ hỏi một câu, hình hỏi một câu riêng có tên từng video, chọn sẵn là No", len(hoi) == 2 and "«chính hãng»" in hoi[0][2] and "kenhkhac" not in hoi[0][2] and "v1.mp4: id tiktok kenhkhac_01" in hoi[1][2] and "v2.mp4" in hoi[1][2] and hoi[1][-1] == "no", hoi)
+    kt("video có cảnh vén áo thì không xuất, dù đã bấm Yes cho các video kia", ra() == ["v0.mp4", "v1.mp4", "v2.mp4"] and sum(k.startswith("hinh|") for k in w.cfg["soi_bo"]) == 2, (ra(), w.cfg["soi_bo"])); [r.pop("hinh", None) for r in w.rows]
     # chạy một mạch
     shutil.rmtree(D + "/xuat"); w.cfg["soi_bo"] = []; [r.update(status="") for r in w.rows]; nap(0, title="Trị mụn"); nap(1, title="Hàng chính hãng"); w.refresh_table(); HOI.clear(); w.xuat_mot_mach(w.rows); cho(lambda: not w.running, 60); ve(); log = w.log.get("1.0", "end")
     kt("chạy một mạch: không hỏi, giữ video có từ cấm, ghi chữ nên xem lại vào nhật ký", not HOI and ra() == ["v1.mp4", "v2.mp4", "v3.mp4"] and "Nên xem lại trước khi đăng: «chính hãng» (1 video)" in log, (HOI, ra(), log[-300:]))
