@@ -43,6 +43,14 @@ if "1" in PHAN:
         except Exception as e: return str(e)
     kt("video hỏng thì báo rõ", lambda: ("không đọc được video" in loi(lambda: E.probe(D + "/hong.mp4")), loi(lambda: E.probe(D + "/hong.mp4"))))
     kt("lỗi ffmpeg hiện lý do thật", lambda: (lambda s: ("Cannot load nvcuda" in s and "card đồ hoạ" in s, s))(E.loi_ffmpeg(b"[h264_nvenc @ 0000] Cannot load nvcuda.dll\n[out#0/mp4] Nothing was written into output file\n", True)))
+    def mac_khong_card():                                          # Mac không mở được bộ mã hoá phần cứng: ở đây ffmpeg không có h264_videotoolbox (hoặc máy ảo Mac)
+        cu, goc = (E.IS_MAC, list(E._gpu)), E._run_ffmpeg; lenh = []
+        try:
+            E.IS_MAC, E._gpu[:] = True, [None, 0.0]; E._run_ffmpeg = lambda c, stop: (lenh.append(c), goc(c, stop))[1]
+            E.render(D + "/mac_vao.mp4", D + "/mac_ra.mp4", [], None, 2, 0, True, cfg=dict(E.DEFAULT_CFG)); return ("libx264" in lenh[-1] or E.gpu_ok()) and E.probe(D + "/mac_ra.mp4")[2] > 1.5, E.gpu_ok()
+        finally:
+            E.IS_MAC, E._gpu[:] = cu; E._run_ffmpeg = goc
+    video("mac_vao.mp4", 2, 2); kt("Mac không có bộ mã hoá phần cứng thì tự xuất bằng CPU", mac_khong_card)
     kt("lỗi không kèm chữ vẫn có lý do", lambda: (all(len(E.loi_chu(x)) > 12 for x in (EOFError(), MemoryError(), TimeoutError(), KeyError())) and E.loi_chu(ValueError("chữ gốc")) == "chữ gốc", E.loi_chu(EOFError())))
     ds = [dict(E.DEFAULT_CFG, voice_on=True, voice_rate=r) for r in (0, 20)]; seg = {s: {"popup": "", "title": "", "desc": "", "date": "", "source": ""} for s in E.SEGS}; dong = lambda **k: dict({"video": v, "ma": "m1", "status": "", "voice": "", "segs": seg}, **k); pm = {s: {} for s in E.SEGS}
     kt("đổi tốc độ đọc không bắt xuất lại video không có lời", lambda: A.job_sig(dong(), [], pm, ds[0]) == A.job_sig(dong(), [], pm, ds[1]))

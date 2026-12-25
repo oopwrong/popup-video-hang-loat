@@ -2851,7 +2851,7 @@ class App(BP.BuocPopup, tk.Tk):
                 if DS.doc_duoc(cfg):                               # đọc trước lời thoại của các video sau trong lúc dựng hình các video đầu
                     self.doc_san.dat(V.chua_doc([rows[i] for i in idx if not (cfg["skip"] and da_xuat(book, names[i], rows[i], segs, pmap, cfg))], cfg), cfg, AD.CUNG_LUC)
                 if cfg["gpu"] and not E.gpu_ok():
-                    self.q.put(("log", "Máy này không có card NVIDIA dùng được, app tự xuất bằng CPU (chậm hơn)."))
+                    self.q.put(("log", f"Máy này không có {'bộ mã hoá phần cứng' if E.IS_MAC else 'card NVIDIA'} dùng được, app tự xuất bằng CPU (chậm hơn)."))
                 with ThreadPoolExecutor(max_workers=workers) as ex:
                     futs = {ex.submit(work, i): i for i in idx}
                     for fut in as_completed(futs):

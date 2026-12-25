@@ -840,13 +840,12 @@ _gpu, _gpu_lock = [None, 0.0], threading.Lock()
 
 
 def gpu_ok():
-    """Card đồ hoạ có mã hoá được video không: thử thật một đoạn rất ngắn. Máy không có card NVIDIA thì app tự xuất bằng CPU."""
-    if IS_MAC:
-        return True
+    """Card đồ hoạ có mã hoá được video không: thử thật một đoạn rất ngắn. Máy không có (hoặc Mac không mở được bộ mã hoá) thì app tự xuất bằng CPU."""
     with _gpu_lock:
         if _gpu[0] is None or not _gpu[0] and time.time() - _gpu[1] > 300:      # hỏng có thể chỉ là tạm thời, 5 phút sau thử lại
             try:
-                _gpu[0] = subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=s=256x256:r=30:d=0.1", "-c:v", "h264_nvenc", "-f", "null", "-"],
+                _gpu[0] = subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=s=720x1280:r=30:d=0.1", "-c:v", "h264_videotoolbox" if IS_MAC else "h264_nvenc",
+                                          "-pix_fmt", "yuv420p", "-f", "null", "-"],
                                          stdin=subprocess.DEVNULL, capture_output=True, creationflags=NOWIN, timeout=30).returncode == 0
             except (OSError, subprocess.TimeoutExpired):
                 _gpu[0] = False
