@@ -137,6 +137,7 @@ gợi|Mặc không cần áo ngực luôn
 gợi|Vải xuyên thấu nhìn thấy nội y
 gợi|Chồng nhìn là không rời mắt
 gợi|Mặc vô là anh ấy mê mệt
+gợi|Người yêu nhìn là mê liền
 gợi|Đồ ngủ này nóng bỏng lắm
 gợi|Mặc cho chồng ngắm mỗi đêm
 gợi|Áo mỏng tang nhìn thấy da thịt
@@ -302,7 +303,6 @@ uudai|Nhận áo 0 đồng nha
 gợi|Hở nhẹ phần bụng, rất cuốn
 gợi|Áo lót mặc trong hay mặc ngoài đều được
 dang|Nâng ngực tự nhiên không cần độn
-gợi|Người yêu nhìn là mê liền
 gợi|Mặc nhìn cuốn hút khó rời mắt
 gợi|Da thịt lấp ló sau lớp ren
 gợi|Lớp ren mỏng lấp ló bên trong

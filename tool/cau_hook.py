@@ -50,6 +50,32 @@ _CHAO = re.compile(r"^\W*(?:(?:xin )?chào|hello|hế lô|hi (?:cả nhà|mọi 
                    r"(?:mình|em|shop|bên em) (?:xin )?(?:giới thiệu|gửi (?:đến|tới)|mang (?:đến|tới))|giới thiệu|đây là|sản phẩm này|chiếc này)(?!\w)", re.I)
 
 
+_MO = re.compile(r"(?<!\w)(?:(?:giấu|có|thêm|được|biết)(?: thêm)? một (?:thứ|điều)(?! (?:gì|là|như))|(?:nghe|nói|mách|hỏi) nhỏ (?:này|nè|nha)|dừng lại (?:chút|một|đã|xem)|xem (?:hết|tới cuối|đến cuối)(?: \w+)? (?:sẽ|là|mới) \w+|(?:rồi|là|sẽ) hiểu)(?!\w)", re.I)
+_LUNG = re.compile(r"^khi (?!nào)[^,?]*[^,?\w]$", re.I)                                    # «Khi sắp ra đường mà chưa biết phối gì.» đứng một mình không thành câu
+_NHIN = re.compile(r"^(?:soi|lại gần|nhìn|xem|ngó)(?: \w+)? (?:gần|sát|kỹ|xem|vào|vô)(?!\w).{0,40}$", re.I)       # chỉ bảo nhìn, không nói có gì hay
+_LIET_KE = re.compile(r"(?<!\w)(?:điểm (?:một|hai|1|2)|thứ (?:nhất|hai)|(?:^|[.!?]\s*)(?:một|hai)(?= là|,))(?!\w)", re.I)
+_SIZE = re.compile(r"(?<!\w)(?:size )?(?:x*s|m|l|x+l)(?:\s*,?\s*(?:x*s|m|l|\d?x+l)(?!\w)){2,}", re.I)
+
+
+vi_du = set()                                                       # câu ví dụ trong lời dặn AI, tu_dong.py nạp vào
+
+
+def kho(t):
+    """Lời AI viết nghe úp mở rỗng hoặc như đọc bảng thông số, rỗng là đạt. Chỉ dùng cho bài AI viết."""
+    if m := _MO.search(cau_dau(t)):
+        return f"câu mở đầu úp mở «{m.group().strip()}» mà không nói món gì, lạ ở đâu. Thay bằng một hình ảnh cụ thể"
+    c = cau_dau(t)
+    if _LUNG.search(c):
+        return f"câu mở đầu «{c}» bỏ lửng, đứng một mình không trọn nghĩa. Viết thành câu hỏi hoặc một câu đủ ý"
+    if _NHIN.search(c) and not re.search(r"(?<!\w)(?:mới|là|thì|có) ", c.lower()):
+        return f"câu mở đầu «{c}» chỉ bảo người ta nhìn. Nói luôn chi tiết đó hay ở chỗ nào"
+    if goc(c) in vi_du:
+        return f"câu mở đầu «{c}» chép lại ví dụ trong lời dặn. Viết câu khác từ chính món hàng này"
+    if m := _LIET_KE.search(t) or _SIZE.search(t):
+        return f"có «{m.group().strip(' .!?')}» nghe như đọc bảng thông số. Chọn hai điều đáng mua, nói thành câu chuyện, bỏ phần liệt kê"
+    return ""
+
+
 def goc(c):
     """Bỏ hoa thường, dấu câu để so hai câu có trùng nhau không."""
     return re.sub(r"\W+", " ", c.lower()).strip()

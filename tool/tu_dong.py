@@ -6,6 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 from tkinter import ttk, filedialog, messagebox
 import engine as E
 import cau_hook as H
+import dip as DIP
 import voice as V
 import tai_video as TV
 import viet_ai as AI
@@ -58,7 +59,7 @@ def can_viet(cfg, pops, giay, cac_gia=None, lech=0, trung=lambda loai, chu: Fals
     """Các ô AI phải viết cho 1 video: {tên ô: (mô tả, số ký tự, hàm chỉ ra chỗ nên sửa)}.
     cac_gia: giá người dùng đưa. Có giá thì hoặc tiêu đề đầu hoặc câu chốt cuối nói giá, chỗ kia nói điểm đáng mua; lech chẵn là đầu video nói giá.
     trung(loại, chữ): video khác trong lô đã dùng câu hook hoặc tiêu đề này chưa."""
-    kiem_hook = lambda t: H.xau(t) or ("câu mở đầu trùng với video khác. Đổi sang kiểu mở đầu khác hẳn" if trung("hook", H.cau_dau(t)) else "")
+    kiem_hook = lambda t: H.xau(t) or H.kho(t) or ("câu mở đầu trùng với video khác. Đổi sang kiểu mở đầu khác hẳn" if trung("hook", H.cau_dau(t)) else "")
     o = {"voice": ("lời đọc thành tiếng, câu đầu tiên là câu hook", V.chars_for(giay * DAY, cfg), kiem_hook)} if cfg["voice_on"] else {}
     ten_gia = " hoặc ".join(list((cac_gia or {}).values())[:2])
     noi_gia = {"start": lech % 2 == 0, "end": lech % 2 == 1} if cac_gia else {}
@@ -82,8 +83,9 @@ def can_viet(cfg, pops, giay, cac_gia=None, lech=0, trung=lambda loai, chu: Fals
 
 
 def soat(cfg, pops, giay, toi_da, stop, bao):
-    """Hàm kiểm tra bài AI viết: chữ có vừa khung popup không, các tiêu đề có trùng nhau không, đọc lên có vừa video không."""
-    def lam(ra):
+    """Hàm kiểm tra bài AI viết: chữ có vừa khung popup không, các tiêu đề có trùng nhau không, đọc lên có vừa video không.
+    Hàm trả về có thêm .nhanh: kiểm y vậy nhưng độ dài lời đọc chỉ ước tính, dùng cho bài đã biết là phải viết lại."""
+    def lam(ra, nhanh=False):
         loi, da = [], {}
         for s, p in pops.items():
             for k in E.khong_vua(p, {k: ra.get(f"{s}_{k}", "") for k in CHU}):
@@ -99,14 +101,18 @@ def soat(cfg, pops, giay, toi_da, stop, bao):
         if cfg["voice_engine"] == "eleven":                         # đọc thử là tốn credit, nên chỉ ước tính, chừa thêm cho chắc
             d = V.estimate(chu, cfg) * 1.1
         else:
-            bao("đang đọc thử…")
-            d = V.synth(chu, cfg, stop)[1]
+            d = V.measured(chu, cfg) or V.estimate(chu, cfg)
+            if not nhanh and giay * 0.45 < d < toi_da * 1.3:          # ước tính đã lệch hẳn thì khỏi đọc thử
+                bao("đang đọc thử…")
+                d = V.synth(chu, cfg, stop)[1]
         if d > toi_da or d < giay * 0.6:
             return [f"«voice» đọc mất {d:.1f} giây, {'quá dài' if d > toi_da else 'quá ngắn'}. Viết lại khoảng {max(20, int(len(chu) * giay * 0.9 / d / 10) * 10)} ký tự."]
         return []
+    lam.nhanh = lambda ra: lam(ra, True)
     return lam
 
 
+H.vi_du.update(H.goc(x.split("«")[1].split("»")[0]) for x in AI.KIEU_HOOK)
 NOI_CAU = re.compile(r"(và|với|cùng|nhưng|mà|thì|là|cho|để|nên|vì|còn|của|bấm|xem|mua|đặt|giỏ|không còn|không chỉ|không phải|không lo|chẳng|đừng|thay vì|nếu|khi|dù|tuy|sau|trước)\b")     # mở đầu thế này thì đứng một mình không thành ý
 LOI_NOI = re.compile(r"\b(chào|mình|em|shop|nha|nhé|ạ|ơi|đây|bạn|mọi người|cả nhà|hôm nay|video|tiktok|link|thôi)\b")            # câu nói chuyện, đọc thì hay mà để lên thẻ thì lạc
 
@@ -149,7 +155,7 @@ class Viet:
         self.khoa, self.tien, self.chet, self.mo_lai = threading.Lock(), 0.0, "", 0             # chet: hết key dùng được, lý do; mo_lai: lúc có lượt miễn phí mới
         self.giu = {(loai, H.goc(t)): -1 for loai, ds in (("tiêu đề", self.tieu_de), ("hook", self.hook)) for t in ds}         # câu -> video đang giữ câu đó
         self.goc_nhin, self.kieu_hook = (random.sample(q, len(q)) for q in (AI.GOC_NHIN, AI.KIEU_HOOK))
-        self.gia, self.lech = AI.gia(f"{tin['sp']}\n{tin['tu']}"), random.randrange(2)
+        self.gia, self.lech = AI.gia(f"{tin['sp']}\n{tin['tu']}"), random.randrange(4)         # lech lẻ hay chẵn: đầu hay cuối video nói giá; từ 2 trở lên: video đầu viết kiểu quanh năm
         self.dau = [f"V{i + 1:02d}-" + "".join(random.choices("ACDEFGHKMNPQRTVWXY34679", k=5)) for i in range(len(viec))]
 
     def lay_key(self):
@@ -205,7 +211,7 @@ class Viet:
                 da_dung, hook_cu = list(self.tieu_de), list(self.hook)
             try:
                 ra, tien, hinh = AI.viet(key, cfg["td_model"], v["video"], goc, dict(self.tin, chu_thich=v["chu"]), o, soat(cfg, v["pops"], giay, toi_da, self.stop, bao), da_dung,
-                                         self.goc_nhin[i % len(self.goc_nhin)], self.stop, bao, self.kieu_hook[i % len(self.kieu_hook)], hook_cu, self.dau[i])
+                                         self.goc_nhin[i % len(self.goc_nhin)], self.stop, bao, self.kieu_hook[i % len(self.kieu_hook)], hook_cu, self.dau[i], DIP.dan((i + self.lech // 2) % 2 == 0))
                 break
             except AI.AIError as e:
                 if not e.dung:

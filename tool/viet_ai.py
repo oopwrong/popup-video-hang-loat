@@ -24,18 +24,25 @@ SO_KHUNG, CAO_KHUNG = 6, 768
 LAN = 3                                                             # viết chưa đạt thì cho sửa, tổng cộng chừng này lần
 
 # Mỗi video trong bảng một hướng viết và một kiểu câu mở đầu, để các video của cùng một sản phẩm không giống nhau.
-GOC_NHIN = ["Đưa sản phẩm ra làm câu trả lời cho một nỗi lo của người mua.",
-            "Vào thẳng điểm mạnh nhất về giá hoặc ưu đãi nếu có, không có thì vào thẳng công dụng.",
-            "Tả món hàng đang thấy trong video (kiểu dáng, màu, chất liệu, chi tiết), không tả cơ thể hay động tác của người mặc, rồi dẫn sang sản phẩm.", "Kể một tình huống hằng ngày mà sản phẩm giải quyết được.",
-            "Nói về chất liệu và cảm giác khi dùng trước, giá để sau.", "Liệt kê nhanh ba điểm đáng mua, mỗi điểm một câu thật ngắn.",
-            "Nói như đang mách nhỏ cho bạn thân.", "Nói điều người mua hay nghĩ sai, rồi nói điều ngược lại.",
-            "Gợi ý cách phối hoặc cách dùng sản phẩm.", "Nói rõ sản phẩm hợp với ai, dịp nào."]
-KIEU_HOOK = ["một câu hỏi trúng đúng chuyện người mua hay gặp, ví dụ «Nóng thế này mặc gì đi ngủ?»",
-             "nói ngược với điều ai cũng nghĩ, ví dụ «Ai bảo lì xì chỉ để đựng tiền?»",
-             "tả chi tiết lạ mắt nhất của món hàng đang thấy trong video, không tả người mặc đang vén, kéo hay cởi đồ, ví dụ «Kéo nhẹ một cái là đầu lân nhô ra.»",
-             "con số hoặc giá do người bán đưa, không có thì một chi tiết đếm được trong hình, ví dụ «79k mà được cả bộ?»",
-             "gọi đúng người cần món này, ví dụ «Ai hay nằm lướt điện thoại xem bộ này nhé.»",
-             "hé một nửa để người xem chờ nửa còn lại, ví dụ «Mở lớp thứ hai ra mới thấy hay.»"]
+GOC_NHIN = ["Món hàng là lời giải cho một chuyện phiền nhỏ hằng ngày. Kể đúng lúc chuyện đó xảy ra, rồi đưa món hàng vào.",
+            "Vào thẳng giá hoặc ưu đãi nếu có, rồi nói vì sao đáng: với số tiền đó người mua cầm về được gì. Không có giá thì vào thẳng công dụng.",
+            "Chọn một chi tiết đang thấy trong video mà người mua thật sự quan tâm (vải, túi, lưng quần, cổ áo, cách mở), nói nó giúp được gì khi dùng. Đừng khoe đường may, hàng cúc. Không tả cơ thể hay động tác của người mặc.",
+            "Dựng đúng một lúc người mua cần tới món này: đang ở đâu, chuẩn bị làm gì. Một cảnh thôi, đừng kể cả sáng, trưa, chiều.",
+            "Nói cảm giác khi dùng trước, chất liệu là lý do phía sau, giá để cuối.",
+            "Chọn hai điều đáng mua, mỗi điều gắn với một cảnh dùng thật. Không đánh số, không liệt kê.",
+            "Nói như nhắn tin mách bạn thân: ngắn, đời thường, có chút hóm.",
+            "Nói điều người mua hay nghĩ về loại hàng này, rồi cho thấy món này khác ở đâu. Không chê hàng khác.",
+            "Chỉ một cách phối hoặc một cách dùng mà người mua làm theo được ngay.",
+            "Gọi đúng một nhóm người, nói đúng điều họ hay đắn đo trước khi mua, rồi trả lời."]
+KIEU_HOOK = ["một tình huống nhỏ ai cũng từng gặp, hỏi thẳng, ví dụ «Đang mặc đồ ngủ mà có người gọi cửa?»",
+             "nói ngược với điều ai cũng nghĩ, ví dụ «Đồ ở nhà mà mặc ra đường cũng được.»",
+             "nói ngay điều hay của một chi tiết đang thấy trong video, đừng chỉ bảo người ta nhìn, không tả người mặc đang vén, kéo hay cởi đồ, ví dụ «Kéo nhẹ một cái là đầu lân nhô ra.»",
+             "con số hoặc giá do người bán đưa đặt cạnh thứ nhận được, không có thì một chi tiết đếm được trong hình, ví dụ «79k mà được cả bộ?»",
+             "gọi đúng người cần món này kèm chuyện của họ, ví dụ «Đi làm mà sáng nào cũng ủi đồ thì mệt ghê.»",
+             "một điều bất ngờ có thật ở món hàng và thấy được trong hình, ví dụ «Nhìn là chân váy mà bên trong có sẵn quần.»",
+             "nói trúng một nỗi khó chịu với loại hàng này, thành một câu trọn vẹn, ví dụ «Jean cứng quá, ngồi cả buổi là chỉ muốn đứng dậy.»",
+             "cho thấy một công dụng ngay trong câu đầu, đúng cảnh đang có trong hình, ví dụ «Lưng chun thế này ăn no vẫn ngồi thoải mái.» Đừng bảo người xem tự sờ hay kéo thử",
+             "cho người xem chọn một trong hai màu hoặc hai kiểu người bán có thật, gắn với một dịp mặc, ví dụ «Đi cưới bạn chọn trắng hay hồng?» Người bán không đưa hai màu, hai kiểu thì bỏ kiểu này. Câu sau phải trả lời hoặc gợi ý chọn, đừng lặp lại hai màu đó"]
 
 HE_THONG = """Bạn viết lời cho video bán hàng ngắn trên TikTok ở Việt Nam. Mỗi lần bạn nhận vài khung hình của một video, thông tin sản phẩm và keyword do người bán đưa. Bạn trả về lời đọc (voice) và chữ trên khung hình (tiêu đề, mô tả).
 
@@ -45,26 +52,45 @@ Sự thật về sản phẩm
 - Không bịa đánh giá của khách, số lượng đã bán, hay trải nghiệm cá nhân kiểu "mình dùng ba tháng rồi".
 
 Lời đọc
-- Viết như người Việt nói chuyện, câu ngắn, dễ đọc thành tiếng. Câu cuối mời bấm vào giỏ hàng.
+- Viết như người Việt nói chuyện, câu ngắn dài xen kẽ, dễ đọc thành tiếng. Đọc lên phải ra một người đang nói, không ra bảng thông số.
+- Mạch bài: câu hook → trả lời ngay điều câu hook gợi ra bằng một thứ cụ thể → một hai điều đáng mua, mỗi điều gắn với lúc dùng thật → lời mời nhẹ bấm vào giỏ hàng.
+- Chọn hai, nhiều nhất ba điều đáng nói rồi nói cho ra chuyện. Điều còn lại đã có trên hình và trong giỏ hàng, bỏ bớt. Không đọc hết danh sách size, màu. Không «điểm một, điểm hai», không «thứ nhất, thứ hai».
+- Thông số phải đi kèm ý nghĩa với người mua. «Có 2 túi sườn» thì khô, «hai túi sườn, đi chợ khỏi cầm ví trên tay» thì thấy được.
+- Mỗi câu phải khiến người ta muốn nghe câu sau. Câu nào bỏ đi mà bài không mất gì thì bỏ.
+- Nói giá đúng một lần trong lời đọc nếu người bán có đưa giá và còn đủ chỗ. Lời đọc phải nói ra món hàng là gì, vì có người chỉ nghe chứ không đọc chữ.
+- Lời đọc được ít ký tự thì chỉ cần: câu hook, một điều đáng mua nói cho ra lẽ, giá, mời bấm giỏ hàng. Đừng nhồi thêm, cũng đừng kết ngang ở giá.
+- Bài nào cũng phải để lại ít nhất một điều cụ thể mà người mua cần biết: chất vải, kiểu dáng, size, còn hàng không phải quần áo thì công dụng, kích cỡ, cách dùng. Dùng gần hết số ký tự được cho, đừng viết cụt ba câu rời nhau. Các câu phải nối ý với nhau: câu sau nói tiếp chuyện câu trước.
+- Gọi người xem là «bạn». Chỉ dùng «bà», «chị», «mấy bà» khi mẫu giọng văn của người bán nói vậy.
+- Không thêm chi tiết chỉ thấy lờ mờ trong hình: hoa văn, thêu, ren, dây rút, chất vải. Người bán không ghi mà không chắc chắn thì bỏ. Tả đồ bỏ vừa túi hay độ bền thì cũng phải có trong thông tin hoặc thấy rõ trong hình.
+- Nhắc nhiều màu, nhiều mẫu thì nói rõ giá là cho một món, đừng để người xem hiểu nhầm là mua một được hết.
+- Dùng chữ người ta nói hằng ngày. Đọc thành tiếng mà nghe như văn viết, thiếu chủ ngữ hay ghép vế gượng thì viết lại. Tránh các chữ «chỉn chu», «nền nã», «tươm tất», «nhâm nhi», «có không khí»; đừng gọi đầm hay váy một món là «bộ».
+- Người xem đang cầm điện thoại, chưa có món hàng trong tay: không bảo họ sờ, kéo, đút tay thử, không nhắc «trong video đó».
+- Đồ đi kèm trong hình mà không thuộc món bán (chuỗi hạt, quạt, nón, giày) thì không nhắc, hoặc nói rõ là đồ phối thêm.
+- Lời mời cuối nên dính với món hàng, ví dụ chọn size, chọn màu, xem kỹ chất vải, đừng video nào cũng «Giá X, bạn bấm giỏ hàng chọn … nha». Có thể đưa giá lên giữa bài, hoặc kết bằng một câu gợi dịp mặc rồi mới mời.
 - Viết số bằng chữ số (79k, 25%). Không emoji, không hashtag, không ngoặc, không ghi mốc giây hay chỉ dẫn quay.
 - Bám đúng số ký tự được yêu cầu, vì lời đọc phải vừa độ dài video.
 
 Câu mở đầu của lời đọc (câu hook)
-- Người xem lướt đi hay ở lại là do khoảng 3 giây đầu, nên đây là câu quan trọng nhất bài. 5 đến 12 chữ, dưới 55 ký tự, đúng một ý, kết thúc bằng dấu câu.
-- Phải dính vào thứ đang thấy trong hình hoặc điều người mua đang cần, nghe xong là muốn xem tiếp. Câu thứ hai trả lời hoặc cho thấy ngay điều câu đầu gợi ra, không giật tít rồi bỏ đó.
-- Không chào hỏi, không «hôm nay mình giới thiệu», không mở bằng tên sản phẩm trơ trọi, không câu nào đem gắn cho sản phẩm khác cũng được. Không doạ, không nói quá, không bịa chuyện.
-- Nháp 3 câu mở đầu khác hẳn nhau vào ô hook_nhap trước, rồi lấy câu khó lướt qua nhất làm câu đầu tiên của voice. Ví dụ trong đề bài chỉ để học kiểu câu, không chép lại, không lấy số liệu.
+- Người xem lướt đi hay ở lại là do khoảng 3 giây đầu, nên đây là câu quan trọng nhất bài. 5 đến 12 chữ, tốt nhất 6 đến 10, dưới 55 ký tự, đúng một ý, kết thúc bằng dấu câu.
+- Câu hook hay có đủ hai thứ: một hình ảnh cụ thể ai nghe cũng thấy ngay (một món, một lúc, một nơi), và một chỗ hở làm người ta muốn biết tiếp.
+- Phải dính vào thứ đang thấy trong hình hoặc điều người mua đang cần. Câu thứ hai trả lời ngay điều câu đầu gợi ra, không giật tít rồi bỏ đó. Hook hỏi chọn hai thứ thì câu sau nhắc đủ cả hai.
+- Không úp mở rỗng như «giấu một thứ», «có một điều», «nghe nhỏ này», «dừng lại chút», «xem hết sẽ rõ». Muốn gợi tò mò thì nói hẳn ra món gì, lạ ở đâu, và điều đó phải đáng để tò mò: chỗ để khoá, cái túi giấy tặng kèm thì không đáng.
+- Câu hook phải đứng một mình vẫn trọn nghĩa. Không bỏ lửng kiểu «Khi sắp ra đường mà chưa biết phối gì.» Không chỉ bảo người ta nhìn kiểu «Soi gần mặt vải này nè», «Lại gần xem hàng cúc».
+- Các khuôn sau đã quá nhàm, đừng dùng: «Ai bảo…», «Mở tủ ra không biết mặc gì», «Tìm … mà chưa ưng?», «Nhiều người tưởng…», «Nhìn tưởng … hoá ra …», «… đâu chỉ để …», «Ai … thì xem mẫu này».
+- Nhắc nỗi ngại thì nhắc nhẹ, về món đồ chứ không về thân hình hay cách ăn mặc của người xem.
+- Không chào hỏi, không «hôm nay mình giới thiệu», không mở bằng tên sản phẩm trơ trọi, không câu nào đem gắn cho sản phẩm khác cũng được. Không doạ, không làm người xem xấu hổ, không nói quá, không bịa chuyện.
+- Nháp 3 câu mở đầu khác hẳn nhau vào ô hook_nhap trước. Đặt mình vào người đang lướt: câu nào làm ngón tay khựng lại thì lấy làm câu đầu tiên của voice. Ví dụ trong đề bài chỉ để học kiểu câu, không chép lại, không lấy số liệu.
 
 Tiêu đề trên hình
-- Rất ngắn: một ý duy nhất, 3 đến 7 từ, liếc một giây là hiểu. Không bao giờ dài quá số ký tự được cho.
-- Đánh thẳng vào giá, hoặc vào một điểm đáng mua cụ thể của chính sản phẩm: chất liệu, kiểu dáng, công dụng, số món trong set, ưu đãi. Ô nào dặn nói giá thì phải có con số giá.
-- Cách viết nên theo, chỉ để học kiểu câu chứ không lấy số liệu: «Set 2 món chỉ 149k», «Vải đũi mát, ít nhăn», «Form rộng che bụng», «Mở ra có bánh chưng 3D».
+- Hiện ngay mấy giây đầu, phần lớn người xem đọc chữ trước khi nghe tiếng. Rất ngắn: một ý duy nhất, 3 đến 7 từ, liếc một giây là hiểu. Không bao giờ dài quá số ký tự được cho.
+- Đánh thẳng vào giá, hoặc vào một điểm đáng mua cụ thể của chính sản phẩm, nói theo cái lợi người mua nhận được. Ô nào dặn nói giá thì phải có con số giá, và nên đặt giá cạnh thứ nhận được.
+- Cách viết nên theo, chỉ để học kiểu câu chứ không lấy số liệu: «149k có cả áo lẫn quần», «Đũi mát, khỏi ủi nhiều», «Form rộng che bụng», «Mở ra có bánh chưng 3D», «Mặc đi làm, đi chơi đều được».
 - Không chỉ ghi mỗi tên sản phẩm, không chữ chung chung như «bất ngờ», «siêu đẹp», «cực hot», «đáng mua», «xem ngay».
 Mô tả trên hình
-- Một câu ngắn, thêm đúng điều tiêu đề chưa nói, không lặp lại tiêu đề.
+- Một câu ngắn nối tiếp tiêu đề, cho người xem thêm một lý do để ở lại: lúc nào dùng tới, hợp với ai, hoặc chi tiết sắp thấy trong video. Không lặp lại tiêu đề, không xếp thông số cạnh nhau.
 Tiêu đề và mô tả không có emoji, không hashtag, không chép y nguyên câu đầu của lời đọc.
 
-Đưa keyword vào thật tự nhiên, không nhồi nhét. Nhiều video của cùng sản phẩm được đăng cạnh nhau, nên hãy viết khác hẳn những tiêu đề và câu mở đầu đã dùng.
+Keyword để biết khách đang tìm gì: dùng một cụm ở chỗ nào nghe tự nhiên, gượng thì thôi. Không viết kiểu «bạn đang tìm (keyword) thì…». Nhiều video của cùng sản phẩm được đăng cạnh nhau, nên hãy viết khác hẳn những tiêu đề và câu mở đầu đã dùng.
 
 """ + CS.QUY_DINH
 
@@ -319,6 +345,13 @@ def _ra_so(t):
     return _BANG_CHU.sub(doi, re.sub(r"(\d+) ?(?:triệu|tr) rưỡi(?!\w)", r"\1tr5", t))
 
 
+def bo_ngay_dip(chu, dip):
+    """Bỏ «20/10», «8/3» khỏi chu khi app đã dặn AI viết cho đúng dịp đó, để không coi ngày lễ là con số bịa."""
+    for ngay in re.findall(r"(?<!\d)\d{1,2}/\d{1,2}(?!\d)", dip or ""):
+        chu = re.sub(rf"(?<![\d/]){ngay}(?![\d/])", " ", chu)
+    return chu
+
+
 def bia(chu, nguon):
     """Con số, giá, ưu đãi có trong chu mà không có trong nguon (thông tin người dùng đưa)."""
     c, n = (_ra_so(_nfc(t).lower()) for t in (chu, nguon))
@@ -427,8 +460,8 @@ def _hoi_gemini(key, ma, hinh, de, sua, khuon, stop, bao):
     return chu, "" if het == "STOP" else het, dem.get("promptTokenCount", 0), dem.get("candidatesTokenCount", 0) + dem.get("thoughtsTokenCount", 0), cu
 
 
-def viet(key, model, video, dai, tin, o, soat, da_dung=(), goc_nhin="", stop=None, bao=None, kieu_hook="", hook_cu=(), ma_video=""):
-    """tin: {"sp", "tu", "mau", "chu_thich"}; o: {tên ô: (mô tả ô, số ký tự, kiem)}, vd {"voice": …, "start_title": …}; kiem(chữ) -> chỗ nên sửa hoặc rỗng, có thể là None.
+def viet(key, model, video, dai, tin, o, soat, da_dung=(), goc_nhin="", stop=None, bao=None, kieu_hook="", hook_cu=(), ma_video="", dip=""):
+    """dip: câu dặn về thời điểm (dip.py). tin: {"sp", "tu", "mau", "chu_thich"}; o: {tên ô: (mô tả ô, số ký tự, kiem)}, vd {"voice": …, "start_title": …}; kiem(chữ) -> chỗ nên sửa hoặc rỗng, có thể là None.
     soat(kết quả) -> danh sách điều phải sửa, rỗng là đạt. ma_video: mã riêng của video, AI phải trả lại đúng mã này thì bài mới được nhận, để nhiều video viết cùng lúc không bao giờ lẫn bài.
     Lỗi nặng (bịa số, phạm quy định, không vừa khung, không vừa video) thì không bao giờ nhận. Chỗ chỉ nên sửa thì cho sửa một lượt, còn sót vẫn nhận, app sẽ nhắc người dùng xem lại.
     Trả về ({tên ô: chữ}, tiền USD ước tính, [thứ đáng ngại AI thấy trong hình])."""
@@ -444,8 +477,8 @@ def viet(key, model, video, dai, tin, o, soat, da_dung=(), goc_nhin="", stop=Non
     doc = "voice" in o
     if doc and hook_cu:
         chu.append("<cau_mo_dau_da_dung>\n" + "\n".join(hook_cu[-30:]) + "\n</cau_mo_dau_da_dung>")
-    chu.append(f"Video dài {dai:.1f} giây, các khung hình ở trên xếp theo thứ tự thời gian. Hướng viết cho video này: {goc_nhin or GOC_NHIN[0]}\n" +
-               (f"Kiểu câu mở đầu cho video này: {kieu_hook or KIEU_HOOK[0]}. Trong 3 câu nháp có ít nhất một câu kiểu này.\n" if doc else "") + "\nCần viết (số ký tự tính cả dấu cách):\n" +
+    chu.append(f"Video dài {dai:.1f} giây, các khung hình ở trên xếp theo thứ tự thời gian. Hướng viết cho video này: {goc_nhin or GOC_NHIN[0]}\n" + (dip + "\n" if dip else "") +
+               (f"Kiểu câu mở đầu cho video này: {kieu_hook or KIEU_HOOK[0]}. Trong 3 câu nháp có ít nhất một câu kiểu này, trừ khi gò vào nghe gượng hoặc không có thật; câu nào hay nhất thì dùng, không bắt buộc là câu kiểu này.\n" if doc else "") + "\nCần viết (số ký tự tính cả dấu cách):\n" +
                "\n".join(f"- {k}: {mo_ta}, {'khoảng' if k == 'voice' else 'tối đa'} {n} ký tự" for k, (mo_ta, n, _) in o.items()) + SOI_LAI + (f"\n- ma_video: chép lại đúng mã của video này: {ma_video}" if ma_video else ""))
     ds, dau, nhap = {"type": "array", "items": {"type": "string"}}, ["ma_video"] if ma_video else [], ["hook_nhap"] if doc else []
     khuon = {"type": "object", "properties": {**dict.fromkeys(dau, {"type": "string"}), **dict.fromkeys(nhap, ds), **{k: {"type": "string"} for k in o}, "tu_soi": ds, "hinh": ds},             # AI viết đúng thứ tự này: nháp câu mở đầu trước, lời đọc sau
@@ -477,7 +510,7 @@ def viet(key, model, video, dai, tin, o, soat, da_dung=(), goc_nhin="", stop=Non
             continue
         loi, nen = [f"«{k}» đang để trống." for k in o if not ra[k]], []
         for k, v in ra.items():
-            if la := bia(v, nguon):
+            if la := bia(bo_ngay_dip(v, dip), nguon):
                 loi.append(f"«{k}» có {', '.join(repr(x) for x in la)} không nằm trong thông tin sản phẩm. Bỏ đi, hoặc dùng đúng con số được đưa và viết bằng chữ số.")
             for x in CS.soi(v, nguon, True):
                 (loi if x.muc == CS.CAM or x.ma in CS.NANG_AI else nen).append(f"«{k}» có «{x.cum or v[:40]}»: {x.vi_sao}. Cách sửa: {x.sua}.")
@@ -486,7 +519,7 @@ def viet(key, model, video, dai, tin, o, soat, da_dung=(), goc_nhin="", stop=Non
         if not lan:
             nen += [f"Bạn tự thấy «{x}» chưa ổn, sửa luôn." for x in ngo]
         if all(ra.values()):
-            loi += soat(ra)
+            loi += soat(ra) if not loi else getattr(soat, "nhanh", soat)(ra)               # đằng nào cũng phải viết lại thì khỏi đọc thử, đỡ 5 đến 8 giây
         if not loi:
             du = ra, thay
             if not nen or lan:                                      # chỗ chỉ nên sửa thì đáng thêm một lượt gọi, không đáng thêm hai
