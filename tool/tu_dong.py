@@ -152,11 +152,18 @@ class Viet:
     def __init__(self, cfg, key, tin, viec, tieu_de, stop, gui, hook=()):
         self.cfg, self.tin, self.viec, self.tieu_de, self.stop, self.gui, self.hook = cfg, tin, viec, list(tieu_de), stop, gui, list(hook)
         self.keys, self.hong = {k: [0, 0] for k in AI.cac_key(key)}, {}     # key -> [đang viết mấy video, đã nhận mấy video]; key không dùng được nữa -> lý do
+        self.loi_doc = {}                                           # video -> lời đọc mới nhất, để các video không kể cùng một chuyện
         self.khoa, self.tien, self.chet, self.mo_lai = threading.Lock(), 0.0, "", 0             # chet: hết key dùng được, lý do; mo_lai: lúc có lượt miễn phí mới
         self.giu = {(loai, H.goc(t)): -1 for loai, ds in (("tiêu đề", self.tieu_de), ("hook", self.hook)) for t in ds}         # câu -> video đang giữ câu đó
         self.goc_nhin, self.kieu_hook = (random.sample(q, len(q)) for q in (AI.GOC_NHIN, AI.KIEU_HOOK))
         self.gia, self.lech = AI.gia(f"{tin['sp']}\n{tin['tu']}"), random.randrange(4)         # lech lẻ hay chẵn: đầu hay cuối video nói giá; từ 2 trở lên: video đầu viết kiểu quanh năm
         self.dau = [f"V{i + 1:02d}-" + "".join(random.choices("ACDEFGHKMNPQRTVWXY34679", k=5)) for i in range(len(viec))]
+
+    def bai_khac(self, i, loi_doc):
+        """Ghi lại bài mới nhất của video i, trả về bài của các video khác trong lô, kể cả video đang viết dở."""
+        with self.khoa:
+            self.loi_doc[i] = loi_doc
+            return [t for j, t in self.loi_doc.items() if j != i]
 
     def lay_key(self):
         """Giao key đang rảnh nhất."""
@@ -205,13 +212,22 @@ class Viet:
         if cfg["voice_on"] and giay < DOC_NGAN:
             raise AI.AIError(f"video chỉ dài {goc:.1f} giây, không đủ chỗ đọc")
         o = can_viet(cfg, v["pops"], giay, self.gia, i + self.lech, lambda loai, chu: self.trung(i, loai, chu))
+
+        def doi_key(cu, e):
+            nonlocal key
+            self.bo_key(cu, e)
+            key = self.lay_key()
+            with self.khoa:
+                self.keys[cu][0] -= 1
+            return key
+
         while True:
             key = self.lay_key()
             with self.khoa:
                 da_dung, hook_cu = list(self.tieu_de), list(self.hook)
             try:
                 ra, tien, hinh = AI.viet(key, cfg["td_model"], v["video"], goc, dict(self.tin, chu_thich=v["chu"]), o, soat(cfg, v["pops"], giay, toi_da, self.stop, bao), da_dung,
-                                         self.goc_nhin[i % len(self.goc_nhin)], self.stop, bao, self.kieu_hook[i % len(self.kieu_hook)], hook_cu, self.dau[i], DIP.dan((i + self.lech // 2) % 2 == 0))
+                                         self.goc_nhin[i % len(self.goc_nhin)], self.stop, bao, self.kieu_hook[i % len(self.kieu_hook)], hook_cu, self.dau[i], DIP.dan((i + self.lech // 2) % 2 == 0), tu_cham=True, bai_khac=lambda loi_doc: self.bai_khac(i, loi_doc), doi_key=doi_key)
                 break
             except AI.AIError as e:
                 if not e.dung:
@@ -227,6 +243,8 @@ class Viet:
             self.tien += tien
             self.tieu_de += [t for k, t in ra.items() if k.endswith("_title")][:1]
             self.hook += filter(None, [H.cau_dau(ra.get("voice"))])
+            if ra.get("voice"):
+                self.loi_doc[i] = ra["voice"]
         d = V.measured(V.clean(ra["voice"], V.co_nhan(cfg)), cfg) or giay if "voice" in ra else 0
         return {"voice": ra.get("voice"), "khop": d >= giay * 0.7 and giay < DOC_DAI, "hinh": hinh,
                 "segs": {s: {"popup": p["file"], **({"title": nhan_gia(self.gia)} if s == "all" and self.gia else {}), **{k: ra[f"{s}_{k}"] for k in CHU if f"{s}_{k}" in ra}} for s, p in v["pops"].items()}}

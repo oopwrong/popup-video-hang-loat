@@ -53,7 +53,7 @@ _CHAO = re.compile(r"^\W*(?:(?:xin )?chào|hello|hế lô|hi (?:cả nhà|mọi 
 _MO = re.compile(r"(?<!\w)(?:(?:giấu|có|thêm|được|biết)(?: thêm)? một (?:thứ|điều)(?! (?:gì|là|như))|(?:nghe|nói|mách|hỏi) nhỏ (?:này|nè|nha)|dừng lại (?:chút|một|đã|xem)|xem (?:hết|tới cuối|đến cuối)(?: \w+)? (?:sẽ|là|mới) \w+|(?:rồi|là|sẽ) hiểu)(?!\w)", re.I)
 _LUNG = re.compile(r"^khi (?!nào)[^,?]*[^,?\w]$", re.I)                                    # «Khi sắp ra đường mà chưa biết phối gì.» đứng một mình không thành câu
 _NHIN = re.compile(r"^(?:soi|lại gần|nhìn|xem|ngó)(?: \w+)? (?:gần|sát|kỹ|xem|vào|vô)(?!\w).{0,40}$", re.I)       # chỉ bảo nhìn, không nói có gì hay
-_LIET_KE = re.compile(r"(?<!\w)(?:điểm (?:một|hai|1|2)|thứ (?:nhất|hai)|(?:^|[.!?]\s*)(?:một|hai)(?= là|,))(?!\w)", re.I)
+_LIET_KE = re.compile(r"(?<!\w)(?:điểm (?:một|hai|1|2)|thứ nhất|thứ hai(?= là|,|:)|(?:^|[.!?]\s*)(?:một|hai)(?= là|,))(?!\w)", re.I)
 _SIZE = re.compile(r"(?<!\w)(?:size )?(?:x*s|m|l|x+l)(?:\s*,?\s*(?:x*s|m|l|\d?x+l)(?!\w)){2,}", re.I)
 
 

@@ -5,7 +5,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 GOC = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.join(GOC, "tool")); sys.stdout.reconfigure(encoding="utf-8")
 import app as A, chinh_sach as CS, engine as E, voice as V, tu_dong as TD, tai_video as TV, viet_ai as AI, day_drive as DR
 from PIL import Image
-D = tempfile.mkdtemp(prefix="thu_tdg_").replace("\\", "/"); A.STATE = D + "/project.json"; A.DEFAULT_OUT = D + "/xuat"; AI.CHO_CAT = D; AI.NGHI = .05; TD.NGHI_DOT = (.1, .1)
+D = tempfile.mkdtemp(prefix="thu_tdg_").replace("\\", "/"); A.STATE = D + "/project.json"; A.DEFAULT_OUT = D + "/xuat"; AI.CHO_CAT = D; AI.NGHI = .05; AI.TU_CHAM = False; TD.NGHI_DOT = (.1, .1)
 PHAN = sys.argv[1] if len(sys.argv) > 1 else "1234"; dat = hong = 0
 
 
@@ -57,7 +57,7 @@ def viet_thu(de, lan, gop=""):
     if che == "goi_mai": ra["voice"] = "Mặc lên nhìn quyến rũ lắm. " + ra["voice"]
     if che == "chung" and lan == 1 or che == "chung_mai": ra[tua] = "Mua ngay kẻo lỡ"
     if che == "sua_hong" and lan == 1: ra[tua] = "Chốt ngay đi nàng"
-    return {**ra, "tu_soi": ["chỉ còn 79k thôi"] if che == "tu_soi" and lan == 1 else [], "hinh": ["Số điện thoại 0909 ở góc phải"] if che == "hinh" else [], **({"ma_video": m.group(1)} if (m := re.search(r"ma_video: .*: (\S+)", de)) else {}), **({"hook_nhap": ["a", "b", "c"]} if "voice" in o else {})}
+    return {**ra, "tu_soi": ["chỉ còn 79k thôi"] if che == "tu_soi" and lan == 1 else [], "hinh": ["Số điện thoại 0909 ở góc phải"] if che == "hinh" else [], **({"ma_video": m.group(1)} if (m := re.search(r"ma_video: .*: (\S+)", de)) else {}), **({"nhap": ["a", "b", "c"], "chon": "a"} if "voice" in o else {})}
 
 Q = "You exceeded your current quota, please check your plan and billing details.\n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: %s\nPlease retry in 34.07s."
 def han(ma, nghi): return [{"@type": "type.googleapis.com/google.rpc.QuotaFailure", "violations": [{"quotaId": ma}]}, {"@type": "type.googleapis.com/google.rpc.RetryInfo", "retryDelay": nghi}]
@@ -180,7 +180,7 @@ if "1" in PHAN:
     def viet(che, soat=lambda ra: [], model=PRO): goi.clear(); CHE_DO["ai"] = che; return AI.viet(KEY_THU[AI.MODELS[model][0]], model, v1, 8, tin, o, soat, ["Áo cũ"], "Hướng A")
     ra, tien, hinh_xau = viet("tot"); q = goi[0]["q"]; nd = q["contents"][0]["parts"]; cai = q["generationConfig"]
     hinh = AI.khung_hinh(v1, 8); AI.khung_hinh = lambda *a: hinh          # các lượt sau dùng lại hình vừa cắt, khỏi chạy ffmpeg mấy chục lần
-    kt("gửi đúng: model, 6 hình, khuôn JSON, key không nằm trong địa chỉ", goi[0]["url"] == "/v1beta/models/gemini-3.1-pro-preview:generateContent" and [next(iter(b)) for b in nd] == ["inlineData"] * 6 + ["text"] and cai["responseFormat"]["text"]["schema"]["required"] == ["hook_nhap", *o, "tu_soi", "hinh"] and cai["thinkingConfig"] == {"thinkingLevel": "MEDIUM"} and "temperature" not in cai and "tiếng" in q["systemInstruction"]["parts"][0]["text"], str(cai))
+    kt("gửi đúng: model, 6 hình, khuôn JSON, key không nằm trong địa chỉ", goi[0]["url"] == "/v1beta/models/gemini-3.1-pro-preview:generateContent" and [next(iter(b)) for b in nd] == ["inlineData"] * 6 + ["text"] and cai["responseFormat"]["text"]["schema"]["required"] == ["nhap", "chon", *o, "tu_soi", "hinh"] and cai["thinkingConfig"] == {"thinkingLevel": "MEDIUM"} and "temperature" not in cai and "tiếng" in q["systemInstruction"]["parts"][0]["text"], str(cai))
     kt("đưa đủ thông tin sản phẩm, keyword, tiêu đề đã dùng, hướng viết", all(x in nd[-1]["text"] for x in (SP, "áo 2 dây", "Áo cũ", "Hướng A"))); kt("tính tiền đúng, gồm cả phần AI nghĩ", abs(tien - .022) < 1e-9 and set(ra) == set(o), str(tien))
     ra, tien, hinh_xau = viet("tot", model=FREE); kt("Gemini miễn phí: đúng model, đúng giá", "gemini-helium:" in goi[0]["url"] and abs(tien - .015) < 1e-9, str(tien))
     ra, tien, hinh_xau = viet("bia"); sua = goi[1]["q"]["contents"]; gop = sua[2]["parts"][0]["text"]; kt("bịa giá, bịa freeship thì bắt sửa, nói rõ chỗ sai, giữ nguyên câu trả lời cũ", len(goi) == 2 and [x["role"] for x in sua] == ["user", "model", "user"] and "59k" in gop and "freeship" in gop and sua[1]["parts"][-1]["thoughtSignature"] == "Y2h1LWt5" and "79k" in ra["voice"] and abs(tien - .044) < 1e-9, gop)
@@ -204,12 +204,13 @@ if "1" in PHAN:
     kt("lỗi riêng một video thì không dừng cả loạt", sai["sai_khuon"][:2] == (False, 1) and "400" in sai["sai_khuon"][2], str(sai["sai_khuon"])); kt("máy chủ bận mãi, giới hạn mãi: thử lại đủ lần rồi mới báo", all(sai[k][:2] == (False, AI.THU + 1) for k in ("ban", "tung_phut")), str([sai["ban"], sai["tung_phut"]]))
     kt("máy chủ bận, giới hạn, đứt mạng thoáng qua: tự gọi lại là được", not [x for x in ("tam_ban", "tam_tung_phut", "tam_dut") if loi_cua(viet, x) or len(goi) != 3], str(len(goi)))
     goi.clear(); CHE_DO["ai"] = "cham"; l = loi_cua(lambda: AI._gemini("AIza-dung", "x", {"generationConfig": {"maxOutputTokens": 1}}, cho=.5)); time.sleep(1.2); kt("Gemini trả lời quá lâu: báo, không gọi lại cho tốn tiền", "quá lâu" in l and len(goi) == 1, l)
+    goi.clear(); l = loi_cua(lambda: AI._gemini("AIza-dung", "x", {"generationConfig": {"maxOutputTokens": 1}}, cho=.5, mien_phi=True)); time.sleep(1.2); kt("key miễn phí mà quá lâu: gọi lại đúng một lần rồi mới báo", "quá lâu" in l and len(goi) == 2, (l, len(goi)))
     CHE_DO["ai"] = "ban"; AI.NGHI = 5; t0 = time.time(); l = loi_cua(lambda: AI._gemini("AIza-dung", "x", {}, lambda: time.time() - t0 > .4)); AI.NGHI = .05; kt("đang đợi gọi lại mà bấm Dừng thì dừng ngay", "Stopped" in l and time.time() - t0 < 1.5, f"{l} {time.time() - t0:.1f} giây")
     cu, AI.API_GEMINI = AI.API_GEMINI, "http://127.0.0.1:9"; AI.API_CLAUDE = AI.API_GEMINI; l = [loi_cua(viet, "tot", lambda ra: [], m) for m in (PRO, OPUS)]; AI.API_GEMINI = AI.API_CLAUDE = cu; kt("mất mạng: báo rõ, cả hai hãng", all("kiểm tra mạng" in x for x in l), str(l))
 
 # ---------------------------------------------------------------- AI viết, bản Claude
     ra, tien, hinh_xau = viet("tot", model=OPUS); q = goi[0]["q"]; nd = q["messages"][0]["content"]
-    kt("Claude: đúng model, 6 hình, khuôn JSON, dự phòng khi bị từ chối", q["model"] == "claude-opus-5-6" and [b["type"] for b in nd] == ["image"] * 6 + ["text"] and q["fallbacks"] == "default" and "server-side-fallback" in goi[0]["dau"].get("anthropic-beta", "") and q["output_config"]["format"]["schema"]["required"] == ["hook_nhap", *o, "tu_soi", "hinh"] and not {"temperature", "thinking"} & set(q) and "tiếng" in q["system"])
+    kt("Claude: đúng model, 6 hình, khuôn JSON, dự phòng khi bị từ chối", q["model"] == "claude-opus-5-6" and [b["type"] for b in nd] == ["image"] * 6 + ["text"] and q["fallbacks"] == "default" and "server-side-fallback" in goi[0]["dau"].get("anthropic-beta", "") and q["output_config"]["format"]["schema"]["required"] == ["nhap", "chon", *o, "tu_soi", "hinh"] and not {"temperature", "thinking"} & set(q) and "tiếng" in q["system"])
     kt("Claude: đủ thông tin sản phẩm, tính tiền đúng", all(x in nd[-1]["text"] for x in (SP, "áo 2 dây", "Áo cũ", "Hướng A")) and abs(tien - .04) < 1e-9 and set(ra) == set(o), str(tien))
     ra, tien, hinh_xau = viet("tot", model=HAIKU); kt("Claude Haiku không gửi phần dự phòng", goi[0]["q"]["model"] == "claude-haiku-5-5" and "fallbacks" not in goi[0]["q"] and abs(tien - .001) < 1e-9, str(tien))
     ra, tien, hinh_xau = viet("bia", model=OPUS); sua = goi[1]["q"]["messages"]; kt("Claude bịa giá thì bắt sửa, giữ nguyên câu trả lời cũ", len(goi) == 2 and "59k" in sua[2]["content"] and "freeship" in sua[2]["content"] and sua[1]["content"][0]["signature"] == "chu-ky" and "79k" in ra["voice"] and abs(tien - .08) < 1e-9, sua[2]["content"])

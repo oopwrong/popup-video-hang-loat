@@ -68,15 +68,15 @@ if "1" in PHAN:
     # AI
     hoi = []; AI.khung_hinh = lambda *a: ["AAAA"]
     def gia_lap(tra):
-        def goi(key, ma, than, stop=None, cho=180, thu=3, bao=None): hoi.append(than); d = tra[min(len(hoi), len(tra)) - 1]; return {"candidates": [{"content": {"role": "model", "parts": [{"text": json.dumps(d, ensure_ascii=False)}]}, "finishReason": "STOP"}]}
+        def goi(key, ma, than, stop=None, cho=180, thu=3, bao=None, mien_phi=False): hoi.append(than); d = tra[min(len(hoi), len(tra)) - 1]; return {"candidates": [{"content": {"role": "model", "parts": [{"text": json.dumps(d, ensure_ascii=False)}]}, "finishReason": "STOP"}]}
         AI._gemini = goi
-    bai = lambda v: {"hook_nhap": ["a", "b", "c"], "voice": v, "tu_soi": [], "hinh": []}; cu = ["Kéo nhẹ là đầu lân nhô ra liền."]; o = TD.can_viet(cfg, {}, 8, None, 0, lambda loai, chu: H.goc(chu) in map(H.goc, cu))
+    bai = lambda v: {"nhap": ["a", "b", "c"], "chon": "a", "voice": v, "tu_soi": [], "hinh": []}; cu = ["Kéo nhẹ là đầu lân nhô ra liền."]; o = TD.can_viet(cfg, {}, 8, None, 0, lambda loai, chu: H.goc(chu) in map(H.goc, cu))
     viet = lambda *tra: (hoi.clear(), gia_lap(tra), AI.viet("AIza-x", next(m for m in AI.MODELS if AI.MODELS[m][0] == "gemini"), v, 8, {"sp": "Bao lì xì giá 79k", "tu": "", "mau": "", "chu_thich": ""}, o, lambda ra: [], ["Tiêu đề cũ"], "Hướng", None, None, AI.KIEU_HOOK[2], cu)[0])[2]
     ra = viet(bai(BAI)); de, he, kh = hoi[0]["contents"][0]["parts"][-1]["text"], hoi[0]["systemInstruction"]["parts"][0]["text"], hoi[0]["generationConfig"]["responseFormat"]["text"]["schema"]
-    kt("dặn AI cách viết hook, kiểu hook riêng của video, hook đã dùng; nháp hook trước rồi mới viết lời đọc", all(x in he for x in ("câu hook", "3 giây đầu", "Không chào hỏi")) and AI.KIEU_HOOK[2] in de and cu[0] in de and list(kh["properties"])[:2] == ["hook_nhap", "voice"] and set(kh["required"]) == set(kh["properties"]) and list(ra) == ["voice"])
+    kt("dặn AI cách viết hook, kiểu hook riêng của video, hook đã dùng; nháp ba bài, chọn, rồi mới viết lời đọc", all(x in he for x in ("câu hook", "3 giây đầu", "Không chào hỏi")) and AI.KIEU_HOOK[2] in de and cu[0] in de and list(kh["properties"])[:3] == ["nhap", "chon", "voice"] and set(kh["required"]) == set(kh["properties"]) and list(ra) == ["voice"])
     kt("hook đạt thì viết một lần là xong", len(hoi) == 1); ra = viet(bai("Chào cả nhà, đây là bao lì xì 79k nha. Bấm giỏ hàng nha."), bai(BAI)); kt("AI mở đầu bằng lời chào thì phải viết lại", len(hoi) == 2 and "lướt mất" in hoi[1]["contents"][2]["parts"][0]["text"] and ra["voice"] == BAI)
     ra = viet(bai(cu[0] + " Bấm giỏ hàng nha."), bai(BAI)); kt("AI dùng lại hook của video khác thì phải viết lại", len(hoi) == 2 and "trùng" in hoi[1]["contents"][2]["parts"][0]["text"]); o = {"start_title": ("tiêu đề", 32, None)}
-    viet({"start_title": "Bao lì xì 3D", "tu_soi": [], "hinh": []}); kt("không đọc voice thì không bắt AI nháp hook", "hook_nhap" not in str(hoi[0]["generationConfig"]) and "Kiểu câu mở đầu" not in str(hoi[0]["contents"]))
+    viet({"start_title": "Bao lì xì 3D", "tu_soi": [], "hinh": []}); kt("không đọc voice thì không bắt AI nháp hook", "nhap" not in str(hoi[0]["generationConfig"]) and "Kiểu câu mở đầu" not in str(hoi[0]["contents"]))
     xin = [q for k in AI.KIEU_HOOK for q in AI.re.findall("«(.+?)»", k)]; kt("ví dụ hook dạy AI đều sạch quy định và đạt chuẩn", len(xin) == len(AI.KIEU_HOOK) == 9 and not any(AI.CS.soi(q, "79k", True) for q in xin) and not any(map(H.xau, xin)), str([(q, H.xau(q), AI.CS.soi(q, "79k", True)) for q in xin if H.xau(q) or AI.CS.soi(q, "79k", True)]))
 
 if "2" in PHAN:                                                     # giọng thật

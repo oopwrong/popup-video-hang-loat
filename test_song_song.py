@@ -7,7 +7,7 @@ import numpy as np
 from PIL import Image
 import app as A, engine as E, voice as V, cau_hook as H, viet_ai as AI, tu_dong as TD
 PHAN = sys.argv[1] if len(sys.argv) > 1 else "123"
-D = tempfile.mkdtemp(prefix="thu_ss_").replace("\\", "/"); A.STATE = D + "/project.json"; A.DEFAULT_OUT = D + "/xuat"; AI.CHO_CAT = V.CACHE = D; AI.NGHI, TD.NGHI_DOT = .05, (.4, .4, .4); dat = hong = 0
+D = tempfile.mkdtemp(prefix="thu_ss_").replace("\\", "/"); A.STATE = D + "/project.json"; A.DEFAULT_OUT = D + "/xuat"; AI.CHO_CAT = V.CACHE = D; AI.TU_CHAM = False; AI.NGHI, TD.NGHI_DOT = .05, (.4, .4, .4); dat = hong = 0
 
 
 def kt(ten, dung, them=""):
@@ -46,7 +46,7 @@ class CHE:                                                          # máy chủ
 
 def bai(n, ma, o, thu, lap):
     """Bài đúng của video n: chữ nào cũng có tên màu của video đó."""
-    m = TEN[n % 10]; ra = {"ma_video": ma, "tu_soi": [], "hinh": [], "hook_nhap": ["a", "b", "c"]}
+    m = TEN[n % 10]; ra = {"ma_video": ma, "tu_soi": [], "hinh": [], "nhap": ["a", "b", "c"], "chon": "a"}
     for k, dai in o.items():
         if k == "voice":
             t = ("Áo này mặc cả ngày có nóng không?" if lap and thu == 1 else f"Áo màu {m} {('mặc cả ngày có nóng không', 'giặt máy có nhão không', 'đi học có hợp không', 'size nào thì vừa')[n // 10]}?") + f" Vải cotton mát, màu {m} dễ phối đồ. Giá 79k thôi."
@@ -162,7 +162,7 @@ if "2" in PHAN:
     o.mo_key(); o.o_key.set(" ".join(KEY + ["AIza-key-so-6"])); CHE.luot = {KEY[3]: 0}; o.thu_key(); cho(lambda: not o._dang_thu, 10); w.update(); kt("thêm key: giữ key cũ, nhiều nhất 5, key hôm nay hết lượt vẫn lưu", AI.cac_key(o.keys["gemini_free"]) == KEY and "bỏ bớt 1 key" in o.lbl_key.cget("text") and "trong ngày" in ds_key()[7] and not o.btn_doi.winfo_ismapped(), f"{o.lbl_key.cget('text')} {ds_key()}")
     [c for c in o.fr_ds.winfo_children() if c.winfo_class() == "TButton"][1].invoke(); w.update(); kt("xoá đúng key đã chọn, có hỏi trước", AI.cac_key(o.keys["gemini_free"]) == [KEY[0], *KEY[2:]] == AI.cac_key(AI.doc_key("gemini_free")) and KEY[1][-4:] in hoi[-1] and o.btn_doi.winfo_ismapped(), str(hoi)); AI.luu_key("gemini_free", "\n".join(KEY)); o.keys["gemini_free"] = "\n".join(KEY); o.hien_key()
     # ---- viết 10 video cùng lúc, đảo và xoá dòng ngay lúc đang viết
-    CHE.moi(tre=(.15, .4), trao={2, 5}, lap=True); w.btn_tiep.invoke(); chu = w.lbl_prog.cget("text"); cho(lambda: o.kq["ok"] >= 3, 20); bo = next(r for r in w.rows if not r["voice"]); w.rows = [r for r in reversed(w.rows) if r is not bo]; random.shuffle(w.rows); w.refresh_table(False); doi()
+    CHE.moi(tre=(.3, 3), trao={2, 5}, lap=True); w.btn_tiep.invoke(); chu = w.lbl_prog.cget("text"); cho(lambda: o.kq["ok"] >= 3, 20); bo = next(r for r in w.rows if not r["voice"]); w.rows = [r for r in reversed(w.rows) if r is not bo]; random.shuffle(w.rows); w.refresh_table(False); doi()
     kt("đang viết mà đảo thứ tự, xoá dòng: bài nào vẫn về đúng video đó", len(w.rows) == 9 and all(map(dung_dong, w.rows)) and not CHE.xau, str([(so(r), r["voice"][:40]) for r in w.rows if not dung_dong(r)])); kt("thanh dưới nói đang viết mấy video cùng lúc", "5 video cùng lúc" in chu, chu)
     kt("lưu xuống máy cũng đúng từng dòng", all(map(dung_dong, json.load(open(A.STATE, encoding="utf-8"))["rows"]))); kt("câu mở đầu của các video khác nhau", len({H.goc(H.cau_dau(r["voice"])) for r in w.rows}) == 9)
     # ---- hết lượt cả 5 key: hẹn giờ, đổi nội dung lô khác, tới giờ tự viết tiếp đúng nội dung cũ
